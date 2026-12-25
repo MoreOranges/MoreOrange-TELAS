@@ -219,17 +219,78 @@
                 </Border>
             </Grid>
 
-            <!-- Page: Engine Upgrade (D6 placeholder) -->
+            <!-- Page: Engine Upgrade (sfumato-ai/tela) -->
             <Grid x:Name="PageUpgrade" Visibility="Collapsed">
-                <Border Padding="28" CornerRadius="10" Background="{StaticResource BgSurface}"
-                        BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
-                        VerticalAlignment="Center" HorizontalAlignment="Center" Width="540">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Grid>
                     <StackPanel>
-                        <TextBlock Text="TELA 引擎升级（sfumato-ai/tela）" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                        <TextBlock Text="此模块将在 Day 6 完成：从 GitHub 拉取当前版本往前两个旧版本到最新版列表、SHA256 校验下载、自动备份并支持一键回滚。"
-                                   Margin="0,12,0,0" TextWrapping="Wrap" TextAlignment="Center"
-                                   Foreground="{StaticResource TextMuted}" FontSize="13" LineHeight="22" />
+                        <TextBlock Text="TELA 引擎升级（sfumato-ai/tela）" FontSize="20" FontWeight="SemiBold" />
+                        <TextBlock Text="从 GitHub 拉取当前版本往前两个旧版本至最新版本，支持 SHA256 校验、自动备份与一键回滚。"
+                                   FontSize="12" Foreground="{StaticResource TextMuted}" Margin="0,4,0,0" />
                     </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button x:Name="RollbackBtn" Content="一键回滚上一版" Style="{StaticResource SecondaryButton}"
+                                Margin="0,0,8,0" Click="RollbackEngine_Click" />
+                        <Button x:Name="RefreshReleasesBtn" Content="刷新版本列表" Style="{StaticResource PrimaryButton}"
+                                Click="RefreshReleases_Click" />
+                    </StackPanel>
+                </Grid>
+
+                <Border x:Name="UpgradeBanner" Grid.Row="1" Margin="0,16,0,12" Padding="14,10" CornerRadius="8"
+                        Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1">
+                    <TextBlock x:Name="UpgradeBannerText" Text="点击右上角「刷新版本列表」获取 GitHub 发布版本。" FontSize="13" />
+                </Border>
+
+                <ListBox x:Name="ReleasesList" Grid.Row="2" Background="{StaticResource BgSurface}"
+                         BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
+                         Foreground="{StaticResource TextPrimary}" Padding="6">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="6,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="120" />
+                                    <ColumnDefinition Width="160" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding TagName}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding PublishedDateText}" FontSize="12"
+                                           Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{Binding ArchiveLabel}" FontSize="12"
+                                           Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" />
+                                <Border Grid.Column="3" CornerRadius="5" Padding="10,3" Background="{Binding BadgeBg}">
+                                    <TextBlock Text="{Binding Relation}" FontSize="11" FontWeight="SemiBold" Foreground="{Binding BadgeFg}" />
+                                </Border>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <Border Grid.Row="3" Margin="0,12,0,0" Padding="14,12" CornerRadius="8"
+                        Background="{StaticResource BgElevated}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <Grid>
+                                <TextBlock x:Name="UpgradeStageText" Text="请选择列表中要切换的引擎版本" FontSize="13" FontWeight="SemiBold" />
+                                <TextBlock x:Name="UpgradeSpeedText" Text="" FontSize="12" Foreground="{StaticResource Accent}" HorizontalAlignment="Right" />
+                            </Grid>
+                            <ProgressBar x:Name="UpgradeProgressBar" Height="8" Margin="0,8,0,6" Minimum="0" Maximum="100"
+                                         Background="#0E1015" Foreground="{StaticResource Accent}" BorderThickness="0" />
+                            <TextBlock x:Name="UpgradeDetailText" Text="" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button x:Name="InstallReleaseBtn" Grid.Column="1" Content="下载并切换" Style="{StaticResource PrimaryButton}"
+                                Margin="14,0,0,0" VerticalAlignment="Center" Click="InstallRelease_Click" />
+                    </Grid>
                 </Border>
             </Grid>
         </Grid>

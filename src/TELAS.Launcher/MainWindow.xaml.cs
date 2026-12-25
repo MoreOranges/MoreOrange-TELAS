@@ -7,6 +7,7 @@ using TELAS.Core.Downloads;
 using TELAS.Core.EnvironmentConfig;
 using TELAS.Core.Runtime;
 using TELAS.Core.SystemCheck;
+using TELAS.Core.Updates;
 
 namespace TELAS.Launcher;
 
@@ -17,6 +18,10 @@ public sealed record CheckRow(
 public sealed record DepRow(
     string DisplayName, string Requirement, string VersionText, string Message,
     string BadgeText, Brush BadgeBg, Brush BadgeFg);
+
+public sealed record ReleaseRow(
+    TelaReleaseInfo Info, string TagName, string PublishedDateText, string ArchiveLabel,
+    string Relation, Brush BadgeBg, Brush BadgeFg);
 
 public partial class MainWindow : Window
 {
@@ -112,7 +117,128 @@ public partial class MainWindow : Window
         if (!_depsChecked) await RunDepsCheckAsync();
     }
 
-    private void NavUpgrade_Click(object sender, RoutedEventArgs e) => SetActiveNav(PageUpgrade, NavUpgradeBtn);
+    private void NavUpgrade_Click(object sender, RoutedEventArgs e)
+    {
+        SetActiveNav(PageUpgrade, NavUpgradeBtn);
+        UpdateUpgradeHeader();
+    }
+
+    private void UpdateUpgradeHeader()
+    {
+        string baseDir = _webUi.GetPaths().BaseDir;
+        string? ver = TelaEngineUpdater.ReadInstalledVersion(baseDir);
+        bool hasBackup = TelaEngineUpdater.HasBackup(baseDir);
+        RollbackBtn.IsEnabled = hasBackup;
+        UpgradeBannerText.Text =
+            $"当前引擎版本：{ver ?? "未检测到"}  |  {(hasBackup ? "存在上一版备份，可随时一键回滚" : "暂无上一版备份")}";
+    }
+
+    private async void RefreshReleases_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshReleasesBtn.IsEnabled = false;
+        UpgradeBanner.Background = NeutralBg;
+        UpgradeBannerText.Foreground = MutedFg;
+        UpgradeBannerText.Text = "正在从 GitHub 拉取 sfumato-ai/tela 版本列表…";
+
+        try
+        {
+            var updater = new TelaEngineUpdater();
+            var list = await updater.FetchVersionListAsync(_webUi.GetPaths().BaseDir, previousCount: 2);
+            ReleasesList.ItemsSource = list.Select(r =>
+            {
+                var (bg, fg) = r.Relation switch
+                {
+                    "当前版本" => (PassBg, PassFg),
+                    "可升级" => (AccentBg, AccentFg),
+                    "可降级" => (WarnBg, WarnFg),
+                    _ => (NeutralBg, MutedFg)
+                };
+                return new ReleaseRow(r, r.TagName, r.PublishedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
+                    TelaEngineUpdater.Cu134ArchiveName, r.Relation, bg, fg);
+            }).ToList();
+
+            if (list.Count > 0) ReleasesList.SelectedIndex = 0;
+            UpgradeBanner.Background = PassBg;
+            UpgradeBannerText.Foreground = PassFg;
+            UpdateUpgradeHeader();
+        }
+        catch (Exception ex)
+        {
+            UpgradeBanner.Background = FailBg;
+            UpgradeBannerText.Foreground = FailFg;
+            UpgradeBannerText.Text = $"拉取版本列表失败：{ex.Message}";
+        }
+        finally
+        {
+            RefreshReleasesBtn.IsEnabled = true;
+        }
+    }
+
+    private async void InstallRelease_Click(object sender, RoutedEventArgs e)
+    {
+        if (ReleasesList.SelectedItem is not ReleaseRow selected)
+        {
+            MessageBox.Show(this, "请先在列表中选择一个版本。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        InstallReleaseBtn.IsEnabled = false;
+        RefreshReleasesBtn.IsEnabled = false;
+        RollbackBtn.IsEnabled = false;
+
+        var updater = new TelaEngineUpdater();
+        var progress = new Progress<EngineUpdateProgress>(p =>
+        {
+            UpgradeStageText.Text = p.Stage;
+            if (p.Percent is double pct) { UpgradeProgressBar.IsIndeterminate = false; UpgradeProgressBar.Value = Math.Clamp(pct, 0, 100); }
+            else UpgradeProgressBar.IsIndeterminate = true;
+            UpgradeSpeedText.Text = p.BytesPerSecond > 0
+                ? (p.BytesPerSecond >= 1024 * 1024 ? $"{p.BytesPerSecond / (1024 * 1024):F2} MB/s" : $"{p.BytesPerSecond / 1024:F1} KB/s")
+                : "";
+            UpgradeDetailText.Text = p.Message;
+        });
+
+        try
+        {
+            var result = await updater.InstallReleaseAsync(
+                _webUi.GetPaths().BaseDir,
+                selected.Info,
+                progress,
+                onStalled: ctx => Dispatcher.InvokeAsync(() =>
+                {
+                    var answer = MessageBox.Show(this,
+                        $"下载源 {ctx.CurrentSource.Label} 已连续 {ctx.ZeroSpeedDuration.TotalSeconds:F0} 秒无速度。\n\n网址：{ctx.ManualPageUrl}\n\n点击「是」打开网页自行下载，点击「否」继续等待。",
+                        "下载速度为 0", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                    if (answer == MessageBoxResult.Yes) { OpenUrl(ctx.ManualPageUrl); return StallResolution.AbortForManualDownload; }
+                    return StallResolution.ContinueWaiting;
+                }).Task);
+
+            UpgradeBanner.Background = result.Succeeded ? PassBg : (result.RolledBack ? WarnBg : FailBg);
+            UpgradeBannerText.Foreground = result.Succeeded ? PassFg : (result.RolledBack ? WarnFg : FailFg);
+            UpgradeBannerText.Text = result.Message;
+            UpgradeDetailText.Text = result.Message;
+        }
+        finally
+        {
+            InstallReleaseBtn.IsEnabled = true;
+            RefreshReleasesBtn.IsEnabled = true;
+            UpdateUpgradeHeader();
+        }
+    }
+
+    private void RollbackEngine_Click(object sender, RoutedEventArgs e)
+    {
+        var confirm = MessageBox.Show(this, "确定将 TELA 引擎一键回滚到上一版备份吗？", "确认回滚",
+            MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        var res = TelaEngineUpdater.RollbackPrevious(_webUi.GetPaths().BaseDir);
+        UpgradeBanner.Background = res.Succeeded ? PassBg : FailBg;
+        UpgradeBannerText.Foreground = res.Succeeded ? PassFg : FailFg;
+        UpgradeBannerText.Text = res.Message;
+        UpgradeDetailText.Text = res.Message;
+        UpdateUpgradeHeader();
+    }
 
     private async void Start_Click(object sender, RoutedEventArgs e)
     {
