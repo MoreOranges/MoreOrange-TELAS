@@ -185,16 +185,107 @@
                 </Border>
             </Grid>
 
-            <!-- Tab 3: Placeholder (implemented in D4) -->
+            <!-- Tab 3: Install Options -->
             <Grid x:Name="TabInstallOptions" Visibility="Collapsed">
-                <Border Padding="28" CornerRadius="10" Background="{StaticResource BgSurface}"
-                        BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
-                        VerticalAlignment="Center" HorizontalAlignment="Center" Width="560">
-                    <StackPanel HorizontalAlignment="Center">
-                        <TextBlock Text="步骤 3：安装位置与组件选择" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                        <TextBlock Text="此页面将在 Day 4 完成：选择安装目录、勾选 TELAS 客户端与 MiniMax H3 模型（优先导入同目录模型）、显示总安装进度条。"
-                                   Margin="0,12,0,0" TextWrapping="Wrap" TextAlignment="Center"
-                                   Foreground="{StaticResource TextMuted}" FontSize="13" LineHeight="22" />
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel>
+                    <TextBlock Text="步骤 3：安装位置与组件选择" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="选择 TELAS 的安装目录，并勾选要安装的组件。若安装程序同目录下存在 models 文件夹，将优先本地导入。"
+                               FontSize="12" Foreground="{StaticResource TextMuted}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+
+                <!-- Install Path -->
+                <Border Grid.Row="1" Margin="0,16,0,12" Padding="14,12" CornerRadius="8"
+                        Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1">
+                    <StackPanel>
+                        <TextBlock Text="安装目录" FontSize="13" FontWeight="SemiBold" />
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="InstallDirBox" Height="34" Padding="10,6" FontSize="13"
+                                     Background="{StaticResource BgCanvas}" Foreground="{StaticResource TextPrimary}"
+                                     BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
+                                     VerticalContentAlignment="Center" TextChanged="InstallDirBox_TextChanged" />
+                            <Button x:Name="BrowseDirBtn" Grid.Column="1" Content="浏览…" Style="{StaticResource SecondaryButton}"
+                                    Margin="10,0,0,0" Padding="16,6" Click="BrowseDir_Click" />
+                        </Grid>
+                        <TextBlock x:Name="DiskFreeText" Text="" FontSize="12"
+                                   Foreground="{StaticResource TextMuted}" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Components -->
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <Border Margin="0,0,0,10" Padding="14,12" CornerRadius="8"
+                                Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1">
+                            <CheckBox x:Name="InstallClientCheck" IsChecked="True" Foreground="{StaticResource TextPrimary}"
+                                      Checked="OptionCheck_Changed" Unchecked="OptionCheck_Changed">
+                                <StackPanel Margin="6,-2,0,0">
+                                    <TextBlock Text="TELAS 客户端（含 TELA-WebUI 本体与推理引擎）" FontSize="13" FontWeight="SemiBold" />
+                                    <TextBlock Text="约需 3 GB 磁盘空间；默认模型路径将自动设为「安装目录\models」。" FontSize="12"
+                                               Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </CheckBox>
+                        </Border>
+
+                        <Border Margin="0,0,0,10" Padding="14,12" CornerRadius="8"
+                                Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1">
+                            <StackPanel>
+                                <CheckBox x:Name="InstallRequiredModelsCheck" IsChecked="False" Foreground="{StaticResource TextPrimary}"
+                                          Checked="OptionCheck_Changed" Unchecked="OptionCheck_Changed">
+                                    <StackPanel Margin="6,-2,0,0">
+                                        <TextBlock Text="MiniMax H3 必装模型（4 个文件，约 29 GB）" FontSize="13" FontWeight="SemiBold" />
+                                        <TextBlock Text="可先不勾选，安装完成后自行拷贝模型或稍后下载。" FontSize="12"
+                                                   Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </CheckBox>
+                                <TextBlock x:Name="LocalModelHintText" Text="" FontSize="12"
+                                           Foreground="{StaticResource StatusPass}" Margin="26,6,0,0" Visibility="Collapsed" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Margin="0,0,0,10" Padding="14,12" CornerRadius="8"
+                                Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1">
+                            <StackPanel>
+                                <TextBlock Text="选装模型（models\vae 根目录文件，按需勾选）" FontSize="13" FontWeight="SemiBold" />
+                                <ItemsControl x:Name="OptionalModelsList" Margin="0,8,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <CheckBox IsChecked="{Binding IsSelected}" Foreground="{StaticResource TextPrimary}"
+                                                      Margin="0,0,0,6" Click="OptionalModelCheck_Click">
+                                                <TextBlock Text="{Binding Label}" FontSize="12" />
+                                            </CheckBox>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Install Progress -->
+                <Border x:Name="InstallProgressPanel" Grid.Row="3" Margin="0,10,0,0" Padding="14,12" CornerRadius="8"
+                        Background="{StaticResource BgElevated}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
+                        Visibility="Collapsed">
+                    <StackPanel>
+                        <Grid>
+                            <TextBlock x:Name="InstallStageText" Text="准备安装…" FontSize="13" FontWeight="SemiBold" />
+                            <TextBlock x:Name="InstallSpeedText" Text="" FontSize="12"
+                                       Foreground="{StaticResource Accent}" HorizontalAlignment="Right" />
+                        </Grid>
+                        <ProgressBar x:Name="InstallProgressBar" Height="10" Margin="0,8,0,6" Minimum="0" Maximum="100"
+                                     Background="#0E1015" Foreground="{StaticResource Accent}" BorderThickness="0" />
+                        <TextBlock x:Name="InstallDetailText" Text="" FontSize="12"
+                                   Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
             </Grid>

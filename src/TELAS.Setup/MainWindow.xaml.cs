@@ -1,9 +1,12 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
+using Microsoft.Win32;
 using TELAS.Core.Dependencies;
 using TELAS.Core.Downloads;
 using TELAS.Core.EnvironmentConfig;
+using TELAS.Core.Install;
+using TELAS.Core.Models;
 using TELAS.Core.SystemCheck;
 
 namespace TELAS.Setup;
@@ -26,6 +29,13 @@ public sealed record DepRowViewModel(
     Brush BadgeBg,
     Brush BadgeFg);
 
+public sealed class OptionalModelItemViewModel
+{
+    public required ModelAsset Asset { get; init; }
+    public required string Label { get; init; }
+    public bool IsSelected { get; set; }
+}
+
 public partial class MainWindow : Window
 {
     private static readonly Brush PassBg = CreateBrush("#123524");
@@ -43,11 +53,34 @@ public partial class MainWindow : Window
     private SystemCheckResult? _systemResult;
     private DependencyCheckResult? _depsResult;
     private bool _isBusy;
+    private bool _installFinished;
     private CancellationTokenSource? _installCts;
+    private readonly List<OptionalModelItemViewModel> _optionalModels;
+    private readonly string _setupSourceDir;
 
     public MainWindow()
     {
         InitializeComponent();
+        _setupSourceDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+        _optionalModels = ModelCatalog.Optional.Select(m => new OptionalModelItemViewModel
+        {
+            Asset = m,
+            Label = $"{m.DisplayName}（约 {m.ApproxBytes / (1024.0 * 1024.0 * 1024.0):F2} GB）",
+            IsSelected = false
+        }).ToList();
+        OptionalModelsList.ItemsSource = _optionalModels;
+
+        string defaultDrive = Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\";
+        InstallDirBox.Text = Path.Combine(defaultDrive, "TELAS");
+
+        int localRequired = ModelCatalog.CountLocalMatches(_setupSourceDir, ModelCatalog.Required);
+        if (localRequired > 0)
+        {
+            InstallRequiredModelsCheck.IsChecked = true;
+            LocalModelHintText.Text = $"检测到安装目录同级的 models 文件夹中已有 {localRequired}/{ModelCatalog.Required.Count} 个必装模型，将优先本地导入。";
+            LocalModelHintText.Visibility = Visibility.Visible;
+        }
+
         Loaded += async (_, _) =>
         {
             UpdateStepUI();
@@ -93,8 +126,29 @@ public partial class MainWindow : Window
         else
         {
             ExitSuggestBtn.Visibility = Visibility.Collapsed;
-            NextBtn.IsEnabled = false;
-            NextBtn.Content = "完成";
+            InstallDirBox.IsEnabled = !_isBusy && !_installFinished;
+            BrowseDirBtn.IsEnabled = !_isBusy && !_installFinished;
+            InstallClientCheck.IsEnabled = !_isBusy && !_installFinished;
+            InstallRequiredModelsCheck.IsEnabled = !_isBusy && !_installFinished;
+            OptionalModelsList.IsEnabled = !_isBusy && !_installFinished;
+
+            if (_installFinished)
+            {
+                BackBtn.IsEnabled = false;
+                NextBtn.IsEnabled = true;
+                NextBtn.Content = "退出";
+                CancelBtn.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                CancelBtn.Visibility = Visibility.Visible;
+                bool hasSelection = InstallClientCheck.IsChecked == true ||
+                                    InstallRequiredModelsCheck.IsChecked == true ||
+                                    _optionalModels.Any(m => m.IsSelected);
+                NextBtn.IsEnabled = !_isBusy && hasSelection && !string.IsNullOrWhiteSpace(InstallDirBox.Text);
+                NextBtn.Content = "确定安装";
+            }
+            UpdateDiskFreeHint();
         }
     }
 
@@ -334,6 +388,155 @@ public partial class MainWindow : Window
         else if (_currentStep == 2)
         {
             _currentStep = 3;
+            UpdateStepUI();
+        }
+        else if (_currentStep == 3)
+        {
+            if (_installFinished)
+            {
+                Close();
+                return;
+            }
+            await RunFinalInstallAsync();
+        }
+    }
+
+    private void InstallDirBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        UpdateDiskFreeHint();
+        if (_currentStep == 3) UpdateStepUI();
+    }
+
+    private void BrowseDir_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog
+        {
+            Title = "选择 TELAS 安装目录",
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) == true)
+        {
+            InstallDirBox.Text = dialog.FolderName;
+        }
+    }
+
+    private void OptionCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || _currentStep != 3) return;
+        UpdateStepUI();
+    }
+
+    private void OptionalModelCheck_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || _currentStep != 3) return;
+        UpdateStepUI();
+    }
+
+    private void UpdateDiskFreeHint()
+    {
+        if (DiskFreeText is null || InstallDirBox is null) return;
+        try
+        {
+            string? root = Path.GetPathRoot(Path.GetFullPath(InstallDirBox.Text.Trim()));
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                DiskFreeText.Text = "请输入有效的绝对路径。";
+                DiskFreeText.Foreground = FailFg;
+                return;
+            }
+
+            var drive = new DriveInfo(root);
+            double freeGiB = drive.IsReady ? drive.AvailableFreeSpace / (double)SystemEvaluator.GiB : 0;
+            bool includeModels = InstallRequiredModelsCheck.IsChecked == true;
+            double needGiB = includeModels ? 33.0 : 3.0;
+            needGiB += _optionalModels.Where(m => m.IsSelected).Sum(m => m.Asset.ApproxBytes / (double)SystemEvaluator.GiB);
+
+            bool ok = freeGiB >= needGiB;
+            DiskFreeText.Text = ok
+                ? $"目标盘 {root} 可用 {freeGiB:F1} GB（预计需要约 {needGiB:F1} GB）"
+                : $"空间不足：目标盘 {root} 仅剩 {freeGiB:F1} GB，预计需要约 {needGiB:F1} GB";
+            DiskFreeText.Foreground = ok ? PassFg : FailFg;
+        }
+        catch
+        {
+            DiskFreeText.Text = "无法读取目标盘可用空间。";
+            DiskFreeText.Foreground = WarnFg;
+        }
+    }
+
+    private async Task RunFinalInstallAsync()
+    {
+        _isBusy = true;
+        InstallProgressPanel.Visibility = Visibility.Visible;
+        InstallProgressBar.IsIndeterminate = false;
+        InstallProgressBar.Value = 0;
+        UpdateStepUI();
+
+        _installCts = new CancellationTokenSource();
+        var installer = new TelasInstaller();
+
+        var request = new InstallRequest(
+            SetupSourceDir: _setupSourceDir,
+            InstallDir: InstallDirBox.Text.Trim(),
+            InstallClientAndWebUi: InstallClientCheck.IsChecked == true,
+            InstallRequiredModels: InstallRequiredModelsCheck.IsChecked == true,
+            OptionalModels: _optionalModels.Where(m => m.IsSelected).Select(m => m.Asset).ToList());
+
+        var progress = new Progress<InstallProgressReport>(p =>
+        {
+            InstallProgressBar.Value = Math.Clamp(p.Percent, 0, 100);
+            InstallStageText.Text = $"{p.Stage}（{p.Percent:F0}%）";
+            InstallSpeedText.Text = p.BytesPerSecond > 0 ? FormatSpeed(p.BytesPerSecond) : "";
+            InstallDetailText.Text = p.Detail;
+        });
+
+        try
+        {
+            var outcome = await installer.InstallAsync(
+                request,
+                progress,
+                onStalled: ctx => Dispatcher.InvokeAsync(() =>
+                {
+                    var dialog = new StallPromptWindow(ctx) { Owner = this };
+                    dialog.ShowDialog();
+                    return dialog.Resolution;
+                }).Task,
+                cancellationToken: _installCts.Token);
+
+            if (!outcome.Succeeded)
+            {
+                InstallStageText.Text = "安装失败";
+                InstallDetailText.Text = outcome.ErrorMessage ?? "未知错误。";
+                MessageBox.Show(this, InstallDetailText.Text, "安装失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            _installFinished = true;
+            InstallProgressBar.Value = 100;
+            InstallStageText.Text = outcome.HasManualModelsPending ? "安装完成（部分模型待手动下载）" : "安装完成！";
+            InstallSpeedText.Text = "";
+            string summary = $"安装目录：{outcome.InstallDir}";
+            if (outcome.ImportedModels.Count > 0) summary += $"\n本地导入模型：{outcome.ImportedModels.Count} 个";
+            if (outcome.DownloadedModels.Count > 0) summary += $"\n在线下载模型：{outcome.DownloadedModels.Count} 个";
+            if (outcome.ManualModelUrls.Count > 0) summary += $"\n需手动下载：{string.Join("；", outcome.ManualModelUrls)}";
+            InstallDetailText.Text = summary;
+        }
+        catch (OperationCanceledException)
+        {
+            InstallStageText.Text = "已取消安装";
+            InstallDetailText.Text = "用户已取消安装操作。";
+        }
+        catch (Exception ex)
+        {
+            InstallStageText.Text = "安装异常";
+            InstallDetailText.Text = ex.Message;
+        }
+        finally
+        {
+            _installCts?.Dispose();
+            _installCts = null;
+            _isBusy = false;
             UpdateStepUI();
         }
     }
