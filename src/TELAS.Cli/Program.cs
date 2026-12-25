@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using TELAS.Core.Dependencies;
 using TELAS.Core.SystemCheck;
 
 Console.OutputEncoding = Encoding.UTF8;
@@ -20,7 +21,8 @@ if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
         version = "0.1.0",
         commands = new[]
         {
-            "check-system [--path <dir>] [--include-models]"
+            "check-system [--path <dir>] [--include-models]",
+            "check-deps"
         }
     }, jsonOptions));
     return 0;
@@ -49,6 +51,13 @@ switch (args[0].ToLowerInvariant())
         var result = SystemEvaluator.Evaluate(snapshot, new SystemCheckOptions(targetPath, includeModels));
         Console.WriteLine(JsonSerializer.Serialize(result, jsonOptions));
         return result.CanProceed ? 0 : 2;
+    }
+
+    case "check-deps":
+    {
+        var result = DependencyChecker.CheckAll();
+        Console.WriteLine(JsonSerializer.Serialize(result, jsonOptions));
+        return result.HasBlockingIssues ? 2 : 0;
     }
 
     default:
