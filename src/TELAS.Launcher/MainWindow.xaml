@@ -1,10 +1,237 @@
 <Window x:Class="TELAS.Launcher.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="TELAS 客户端" Height="640" Width="960"
-        WindowStartupLocation="CenterScreen">
-    <Grid Margin="24">
-        <TextBlock Text="TELAS 客户端（工程骨架）" FontSize="20" FontWeight="SemiBold"
-                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+        Title="TELAS 客户端" Height="680" Width="1020" MinHeight="600" MinWidth="880"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgCanvas}" Foreground="{StaticResource TextPrimary}">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="210" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Sidebar -->
+        <Border Grid.Column="0" Background="{StaticResource BgSidebar}"
+                BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,0,1,0" Padding="16,20">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Margin="6,0,0,22">
+                    <TextBlock Text="TELAS 客户端" FontSize="19" FontWeight="SemiBold" />
+                    <TextBlock Text="TELA-WebUI 启动器" FontSize="12" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Bottom" Margin="4,16,4,0">
+                    <TextBlock Text="快捷文件夹" FontSize="11" Foreground="{StaticResource TextMuted}" Margin="6,0,0,6" />
+                    <Button Content="打开模型文件夹" Style="{StaticResource SecondaryButton}" Margin="0,0,0,8"
+                            HorizontalContentAlignment="Left" Click="OpenModels_Click" />
+                    <Button Content="打开产物文件夹" Style="{StaticResource SecondaryButton}"
+                            HorizontalContentAlignment="Left" Click="OpenOutputs_Click" />
+                </StackPanel>
+
+                <StackPanel>
+                    <Button x:Name="NavHomeBtn" Content="一键启动与控制台" Style="{StaticResource NavButton}" Click="NavHome_Click" />
+                    <Button x:Name="NavSystemBtn" Content="电脑配置检测" Style="{StaticResource NavButton}" Click="NavSystem_Click" />
+                    <Button x:Name="NavDepsBtn" Content="环境依赖检测" Style="{StaticResource NavButton}" Click="NavDeps_Click" />
+                    <Button x:Name="NavUpgradeBtn" Content="TELA 引擎升级" Style="{StaticResource NavButton}" Click="NavUpgrade_Click" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Main Content -->
+        <Grid Grid.Column="1" Margin="24,20">
+            <!-- Page: Home / Console -->
+            <Grid x:Name="PageHome">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Grid>
+                    <StackPanel>
+                        <TextBlock Text="一键启动 TELA-WebUI" FontSize="20" FontWeight="SemiBold" />
+                        <TextBlock Text="点击启动即可运行本地服务并打开浏览器，下方控制台实时显示进程输出。"
+                                   FontSize="12" Foreground="{StaticResource TextMuted}" Margin="0,4,0,0" />
+                    </StackPanel>
+                    <Border x:Name="StatusPill" CornerRadius="12" Padding="12,5" VerticalAlignment="Center"
+                            HorizontalAlignment="Right" Background="#1E222E">
+                        <TextBlock x:Name="StatusText" Text="已停止" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextMuted}" />
+                    </Border>
+                </Grid>
+
+                <Border Grid.Row="1" Margin="0,16,0,14" Padding="16,14" CornerRadius="8"
+                        Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1">
+                    <Grid>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="StartBtn" Content="一键启动" Style="{StaticResource PrimaryButton}"
+                                    Margin="0,0,10,0" Click="Start_Click" />
+                            <Button x:Name="StopBtn" Content="停止服务" Style="{StaticResource SecondaryButton}"
+                                    Margin="0,0,10,0" IsEnabled="False" Click="Stop_Click" />
+                            <Button x:Name="OpenBrowserBtn" Content="打开网页" Style="{StaticResource SecondaryButton}"
+                                    Click="OpenBrowser_Click" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button Content="模型目录" Style="{StaticResource SecondaryButton}"
+                                    Margin="0,0,8,0" Click="OpenModels_Click" />
+                            <Button Content="产物目录" Style="{StaticResource SecondaryButton}"
+                                    Click="OpenOutputs_Click" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="2" CornerRadius="8" Background="#0A0C10"
+                        BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <Border Padding="12,8" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,0,0,1">
+                            <Grid>
+                                <TextBlock Text="运行控制台" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
+                                <Button Content="清空日志" Style="{StaticResource SecondaryButton}" Padding="10,3" FontSize="11"
+                                        HorizontalAlignment="Right" Click="ClearLogs_Click" />
+                            </Grid>
+                        </Border>
+                        <TextBox x:Name="ConsoleBox" Grid.Row="1" IsReadOnly="True" TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto" Background="Transparent" BorderThickness="0"
+                                 Foreground="#D1D5DB" FontFamily="Consolas" FontSize="12" Padding="12" />
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- Page: System Check -->
+            <Grid x:Name="PageSystem" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid>
+                    <StackPanel>
+                        <TextBlock Text="电脑配置检测" FontSize="20" FontWeight="SemiBold" />
+                        <TextBlock Text="检测内存、显卡型号、显存、驱动与 CUDA 版本是否满足 TELA 要求。"
+                                   FontSize="12" Foreground="{StaticResource TextMuted}" Margin="0,4,0,0" />
+                    </StackPanel>
+                    <Button Content="重新检测" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Right"
+                            VerticalAlignment="Center" Click="RecheckSystem_Click" />
+                </Grid>
+                <Border x:Name="SysBanner" Grid.Row="1" Margin="0,16,0,12" Padding="14,10" CornerRadius="8"
+                        Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1">
+                    <TextBlock x:Name="SysBannerText" Text="点击左侧或右上角「重新检测」查看配置。" FontSize="13" />
+                </Border>
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="SysList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Margin="0,0,0,8" Padding="14,11" CornerRadius="8"
+                                        Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding Requirement}" FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Margin="12,0">
+                                            <TextBlock Text="{Binding DetectedValue}" FontSize="13" />
+                                            <TextBlock Text="{Binding Message}" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <Border Grid.Column="2" CornerRadius="5" Padding="10,4" VerticalAlignment="Center" Background="{Binding BadgeBg}">
+                                            <TextBlock Text="{Binding BadgeText}" FontSize="11" FontWeight="SemiBold" Foreground="{Binding BadgeFg}" />
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+
+            <!-- Page: Dependencies -->
+            <Grid x:Name="PageDeps" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid>
+                    <StackPanel>
+                        <TextBlock Text="TELA 环境依赖检测" FontSize="20" FontWeight="SemiBold" />
+                        <TextBlock Text="缺失依赖可自动下载安装（0 速 30 秒切国内镜像，90 秒提示手动下载链接）。"
+                                   FontSize="12" Foreground="{StaticResource TextMuted}" Margin="0,4,0,0" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Content="重新检测" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Click="RecheckDeps_Click" />
+                        <Button x:Name="InstallDepsBtn" Content="安装缺少依赖" Style="{StaticResource PrimaryButton}"
+                                Visibility="Collapsed" Click="InstallDeps_Click" />
+                    </StackPanel>
+                </Grid>
+                <Border x:Name="DepsBanner" Grid.Row="1" Margin="0,16,0,12" Padding="14,10" CornerRadius="8"
+                        Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1">
+                    <TextBlock x:Name="DepsBannerText" Text="正在检测环境依赖…" FontSize="13" />
+                </Border>
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="DepsList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Margin="0,0,0,8" Padding="14,11" CornerRadius="8"
+                                        Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="180" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding Requirement}" FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Margin="12,0">
+                                            <TextBlock Text="{Binding VersionText}" FontSize="13" />
+                                            <TextBlock Text="{Binding Message}" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <Border Grid.Column="2" CornerRadius="5" Padding="10,4" VerticalAlignment="Center" Background="{Binding BadgeBg}">
+                                            <TextBlock Text="{Binding BadgeText}" FontSize="11" FontWeight="SemiBold" Foreground="{Binding BadgeFg}" />
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <Border x:Name="DepsDownloadPanel" Grid.Row="3" Margin="0,10,0,0" Padding="12" CornerRadius="8"
+                        Background="{StaticResource BgElevated}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
+                        Visibility="Collapsed">
+                    <StackPanel>
+                        <Grid>
+                            <TextBlock x:Name="DepsDlTitle" Text="准备下载…" FontSize="13" FontWeight="SemiBold" />
+                            <TextBlock x:Name="DepsDlSpeed" Text="0 KB/s" FontSize="12" Foreground="{StaticResource Accent}" HorizontalAlignment="Right" />
+                        </Grid>
+                        <ProgressBar x:Name="DepsDlBar" Height="8" Margin="0,8,0,6" Minimum="0" Maximum="100"
+                                     Background="#0E1015" Foreground="{StaticResource Accent}" BorderThickness="0" />
+                        <TextBlock x:Name="DepsDlDetail" Text="" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Page: Engine Upgrade (D6 placeholder) -->
+            <Grid x:Name="PageUpgrade" Visibility="Collapsed">
+                <Border Padding="28" CornerRadius="10" Background="{StaticResource BgSurface}"
+                        BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
+                        VerticalAlignment="Center" HorizontalAlignment="Center" Width="540">
+                    <StackPanel>
+                        <TextBlock Text="TELA 引擎升级（sfumato-ai/tela）" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        <TextBlock Text="此模块将在 Day 6 完成：从 GitHub 拉取当前版本往前两个旧版本到最新版列表、SHA256 校验下载、自动备份并支持一键回滚。"
+                                   Margin="0,12,0,0" TextWrapping="Wrap" TextAlignment="Center"
+                                   Foreground="{StaticResource TextMuted}" FontSize="13" LineHeight="22" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
     </Grid>
 </Window>
