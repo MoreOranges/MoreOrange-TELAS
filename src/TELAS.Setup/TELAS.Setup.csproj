@@ -8,6 +8,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>TELAS.Setup</RootNamespace>
     <AssemblyName>TELAS-Setup</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
 
   <ItemGroup>
