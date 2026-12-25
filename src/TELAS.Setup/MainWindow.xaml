@@ -1,0 +1,10 @@
+<Window x:Class="TELAS.Setup.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="TELAS 安装向导" Height="520" Width="760"
+        WindowStartupLocation="CenterScreen">
+    <Grid Margin="24">
+        <TextBlock Text="TELAS 安装向导（工程骨架）" FontSize="20" FontWeight="SemiBold"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+    </Grid>
+</Window>
