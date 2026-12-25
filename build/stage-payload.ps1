@@ -54,6 +54,15 @@ foreach ($bin in @(
     }
 }
 
+# 复制新手手册与本地智能体维护文档（放到 docs\，避免覆盖 WebUI 仓库根 AGENTS.md）
+$docsDst = Join-Path $stagingDir "docs"
+New-Item -ItemType Directory -Path $docsDst -Force | Out-Null
+foreach ($doc in @("F:\telas\docs\AGENTS.md", "F:\telas\docs\USER_GUIDE.md")) {
+    if (Test-Path $doc) {
+        Copy-Item -LiteralPath $doc -Destination (Join-Path $docsDst (Split-Path -Leaf $doc)) -Force
+    }
+}
+
 # 压缩为 payload.zip
 if (Test-Path $payloadZip) { Remove-Item $payloadZip -Force }
 Write-Host "==> 正在生成 $payloadZip ..."
