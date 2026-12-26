@@ -452,7 +452,12 @@ public partial class MainWindow : Window
         };
         if (dialog.ShowDialog(this) == true)
         {
-            InstallDirBox.Text = dialog.FolderName;
+            string picked = dialog.FolderName;
+            string trimmed = picked.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string leaf = Path.GetFileName(trimmed);
+            InstallDirBox.Text = string.Equals(leaf, "TELAS", StringComparison.OrdinalIgnoreCase)
+                ? picked
+                : Path.Combine(picked, "TELAS");
         }
     }
 
