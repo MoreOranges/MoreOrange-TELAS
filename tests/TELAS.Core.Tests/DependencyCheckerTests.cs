@@ -70,4 +70,17 @@ public class DependencyCheckerTests
         Assert.Equal(DependencyStatus.Warning, driver.Status);
         Assert.Contains("升级驱动前无法生成视频", driver.Message);
     }
+
+    [Fact]
+    public void CheckAll_ReturnsOnlyFourRequiredDeps_WithoutGit()
+    {
+        var probe = AllReadyProbe();
+        probe.Versions["git.exe"] = null;
+
+        var result = DependencyChecker.CheckAll(probe);
+        Assert.True(result.AllReady);
+        Assert.False(result.HasBlockingIssues);
+        Assert.Equal(4, result.Items.Count);
+        Assert.DoesNotContain(result.Items, i => i.Id == DependencyId.Git);
+    }
 }

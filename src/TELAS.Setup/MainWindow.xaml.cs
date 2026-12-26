@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
@@ -38,16 +39,16 @@ public sealed class OptionalModelItemViewModel
 
 public partial class MainWindow : Window
 {
-    private static readonly Brush PassBg = CreateBrush("#123524");
-    private static readonly Brush PassFg = CreateBrush("#4ADE80");
-    private static readonly Brush WarnBg = CreateBrush("#3B290C");
-    private static readonly Brush WarnFg = CreateBrush("#FBBF24");
-    private static readonly Brush FailBg = CreateBrush("#3B1518");
-    private static readonly Brush FailFg = CreateBrush("#F87171");
-    private static readonly Brush ActiveBadgeBg = CreateBrush("#163244");
-    private static readonly Brush InactiveBadgeBg = CreateBrush("#1E222E");
-    private static readonly Brush AccentFg = CreateBrush("#38BDF8");
-    private static readonly Brush MutedFg = CreateBrush("#9CA3AF");
+    private static readonly Brush PassBg = CreateBrush("#DCFCE7");
+    private static readonly Brush PassFg = CreateBrush("#15803D");
+    private static readonly Brush WarnBg = CreateBrush("#FEF3C7");
+    private static readonly Brush WarnFg = CreateBrush("#B45309");
+    private static readonly Brush FailBg = CreateBrush("#FEE2E2");
+    private static readonly Brush FailFg = CreateBrush("#B91C1C");
+    private static readonly Brush ActiveBadgeBg = CreateBrush("#E0F2FE");
+    private static readonly Brush InactiveBadgeBg = CreateBrush("#E2E8F0");
+    private static readonly Brush AccentFg = CreateBrush("#0369A1");
+    private static readonly Brush MutedFg = CreateBrush("#64748B");
 
     private int _currentStep = 1;
     private SystemCheckResult? _systemResult;
@@ -70,7 +71,7 @@ public partial class MainWindow : Window
         }).ToList();
         OptionalModelsList.ItemsSource = _optionalModels;
 
-        string defaultDrive = Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\";
+        string defaultDrive = GetLargestFreeFixedDrive() ?? Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\";
         InstallDirBox.Text = Path.Combine(defaultDrive, "TELAS");
 
         int localRequired = ModelCatalog.CountLocalMatches(_setupSourceDir, ModelCatalog.Required);
@@ -88,6 +89,22 @@ public partial class MainWindow : Window
         };
     }
 
+    private static string? GetLargestFreeFixedDrive()
+    {
+        try
+        {
+            return DriveInfo.GetDrives()
+                .Where(d => d.IsReady && d.DriveType == DriveType.Fixed)
+                .OrderByDescending(d => d.AvailableFreeSpace)
+                .Select(d => d.Name)
+                .FirstOrDefault();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private static SolidColorBrush CreateBrush(string hex) =>
         new((Color)ColorConverter.ConvertFromString(hex));
 
@@ -97,12 +114,13 @@ public partial class MainWindow : Window
         TabDependencies.Visibility = _currentStep == 2 ? Visibility.Visible : Visibility.Collapsed;
         TabInstallOptions.Visibility = _currentStep == 3 ? Visibility.Visible : Visibility.Collapsed;
 
-        SetBadge(StepBadge1, StepLabel1, _currentStep == 1);
-        SetBadge(StepBadge2, StepLabel2, _currentStep == 2);
-        SetBadge(StepBadge3, StepLabel3, _currentStep == 3);
+        SetBadge(StepBadge1, StepLabel1, "1. 系统检测", _currentStep == 1, _currentStep > 1);
+        SetBadge(StepBadge2, StepLabel2, "2. 环境依赖", _currentStep == 2, _currentStep > 2);
+        SetBadge(StepBadge3, StepLabel3, "3. 安装设置", _currentStep == 3, _installFinished);
 
         BackBtn.IsEnabled = !_isBusy && _currentStep > 1;
         CancelBtn.Content = _currentStep == 3 ? "退出" : "取消";
+        OpenInstallDirBtn.Visibility = _installFinished ? Visibility.Visible : Visibility.Collapsed;
 
         if (_currentStep == 1)
         {
@@ -117,7 +135,7 @@ public partial class MainWindow : Window
         {
             ExitSuggestBtn.Visibility = Visibility.Collapsed;
             bool blocking = _depsResult?.Items.Any(i =>
-                i.AutoInstallable && i.Status is DependencyStatus.Missing or DependencyStatus.Outdated) == true;
+                i.IsRequired && i.AutoInstallable && i.Status is DependencyStatus.Missing or DependencyStatus.Outdated) == true;
             NextBtn.IsEnabled = !_isBusy && _depsResult is not null && !blocking;
             NextBtn.Content = "下一步";
             InstallDepsBtn.Visibility = blocking ? Visibility.Visible : Visibility.Collapsed;
@@ -152,10 +170,27 @@ public partial class MainWindow : Window
         }
     }
 
-    private static void SetBadge(System.Windows.Controls.Border badge, System.Windows.Controls.TextBlock label, bool active)
+    private static void SetBadge(System.Windows.Controls.Border badge, System.Windows.Controls.TextBlock label,
+        string baseText, bool active, bool completed)
     {
-        badge.Background = active ? ActiveBadgeBg : InactiveBadgeBg;
-        label.Foreground = active ? AccentFg : MutedFg;
+        if (completed)
+        {
+            badge.Background = PassBg;
+            label.Foreground = PassFg;
+            label.Text = "✓ " + baseText;
+        }
+        else if (active)
+        {
+            badge.Background = ActiveBadgeBg;
+            label.Foreground = AccentFg;
+            label.Text = baseText;
+        }
+        else
+        {
+            badge.Background = InactiveBadgeBg;
+            label.Foreground = MutedFg;
+            label.Text = baseText;
+        }
     }
 
     private async Task RunSystemCheckAsync()
@@ -232,7 +267,7 @@ public partial class MainWindow : Window
                 var (text, bg, fg) = item.Status switch
                 {
                     DependencyStatus.Installed => ("已就绪", PassBg, PassFg),
-                    DependencyStatus.Warning => ("提醒", WarnBg, WarnFg),
+                    DependencyStatus.Warning => (item.IsRequired ? "提醒" : "可选", WarnBg, WarnFg),
                     DependencyStatus.Outdated => ("版本过低", WarnBg, WarnFg),
                     _ => item.AutoInstallable ? ("缺失", FailBg, FailFg) : ("需手动", WarnBg, WarnFg)
                 };
@@ -241,7 +276,7 @@ public partial class MainWindow : Window
             }).ToList();
 
             bool autoMissing = _depsResult.Items.Any(i =>
-                i.AutoInstallable && i.Status is DependencyStatus.Missing or DependencyStatus.Outdated);
+                i.IsRequired && i.AutoInstallable && i.Status is DependencyStatus.Missing or DependencyStatus.Outdated);
 
             if (autoMissing)
             {
@@ -249,11 +284,11 @@ public partial class MainWindow : Window
                 DepsBannerText.Foreground = WarnFg;
                 DepsBannerText.Text = "检测到缺少或过期的环境依赖。点击右上角「确认下载并安装依赖」，将自动下载、静默安装并写入系统级 PATH。";
             }
-            else if (_depsResult.Items.Any(i => i.Status == DependencyStatus.Warning))
+            else if (_depsResult.Items.Any(i => i.Id == DependencyId.NvidiaDriver && i.Status == DependencyStatus.Warning))
             {
                 DepsBanner.Background = WarnBg;
                 DepsBannerText.Foreground = WarnFg;
-                DepsBannerText.Text = "必要依赖已就绪，但 NVIDIA 驱动存在版本提醒，点击「下一步」可继续安装。";
+                DepsBannerText.Text = "必需依赖已就绪，但 NVIDIA 驱动低于内置引擎要求的 CUDA 13.0（升级驱动前无法生成视频），点击「下一步」可继续安装。";
             }
             else
             {
@@ -330,7 +365,7 @@ public partial class MainWindow : Window
             await RunDepsCheckAsync();
 
             if (summary.AllSucceeded && _depsResult?.Items.Any(i =>
-                    i.AutoInstallable && i.Status is DependencyStatus.Missing or DependencyStatus.Outdated) == false)
+                    i.IsRequired && i.AutoInstallable && i.Status is DependencyStatus.Missing or DependencyStatus.Outdated) == false)
             {
                 DownloadDetailText.Text = "所有依赖已安装并写入系统级 PATH，即将进入下一步。";
                 _currentStep = 3;
@@ -453,10 +488,24 @@ public partial class MainWindow : Window
             needGiB += _optionalModels.Where(m => m.IsSelected).Sum(m => m.Asset.ApproxBytes / (double)SystemEvaluator.GiB);
 
             bool ok = freeGiB >= needGiB;
-            DiskFreeText.Text = ok
+            string allDrivesSummary = string.Join("  ·  ",
+                DriveInfo.GetDrives()
+                    .Where(d => d.IsReady && d.DriveType == DriveType.Fixed)
+                    .Select(d => $"{d.Name} {d.AvailableFreeSpace / (double)SystemEvaluator.GiB:F1} GB"));
+            string targetHint = ok
                 ? $"目标盘 {root} 可用 {freeGiB:F1} GB（预计需要约 {needGiB:F1} GB）"
                 : $"空间不足：目标盘 {root} 仅剩 {freeGiB:F1} GB，预计需要约 {needGiB:F1} GB";
+            DiskFreeText.Text = string.IsNullOrWhiteSpace(allDrivesSummary)
+                ? targetHint
+                : $"{targetHint}\n全部磁盘可用：{allDrivesSummary}";
             DiskFreeText.Foreground = ok ? PassFg : FailFg;
+            if (DiskUsageBar is not null)
+            {
+                DiskUsageBar.Value = drive.IsReady && drive.TotalSize > 0
+                    ? Math.Clamp((drive.TotalSize - drive.AvailableFreeSpace) * 100.0 / drive.TotalSize, 0, 100)
+                    : 0;
+                DiskUsageBar.Foreground = ok ? AccentFg : FailFg;
+            }
         }
         catch
         {
@@ -538,6 +587,22 @@ public partial class MainWindow : Window
             _installCts = null;
             _isBusy = false;
             UpdateStepUI();
+        }
+    }
+
+    private void OpenInstallDir_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string dir = InstallDirBox.Text.Trim();
+            if (Directory.Exists(dir))
+            {
+                Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"无法打开目录：{ex.Message}", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 

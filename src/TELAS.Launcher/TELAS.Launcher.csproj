@@ -8,6 +8,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>TELAS.Launcher</RootNamespace>
     <AssemblyName>TELAS</AssemblyName>
+    <ApplicationIcon>..\..\assets\telas.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

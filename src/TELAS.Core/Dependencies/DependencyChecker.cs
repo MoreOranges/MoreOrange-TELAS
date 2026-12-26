@@ -99,19 +99,18 @@ public static partial class DependencyChecker
         {
             CheckNodeJs(probe),
             CheckFFmpeg(probe),
-            CheckGit(probe),
             CheckVcRedist(probe),
             CheckNvidiaDriver(probe)
         };
 
-        bool hasBlocking = items.Any(i => i.Status is DependencyStatus.Missing or DependencyStatus.Outdated);
-        bool allReady = items.All(i => i.Status == DependencyStatus.Installed);
+        bool hasBlocking = items.Any(i => i.IsRequired && i.Status is DependencyStatus.Missing or DependencyStatus.Outdated);
+        bool allReady = items.All(i => i.Status == DependencyStatus.Installed || !i.IsRequired);
 
         string summary = hasBlocking
-            ? "检测到缺少或过期的环境依赖，建议点击确认自动下载并安装。"
+            ? "检测到缺少或过期的必需环境依赖，建议点击确认自动下载并安装。"
             : allReady
                 ? "TELA 所需环境依赖已全部就绪。"
-                : "必要依赖已就绪，但 NVIDIA 驱动存在版本提醒。";
+                : "必需依赖已就绪，存在可选或版本提醒。";
 
         return new DependencyCheckResult(
             AllReady: allReady,
@@ -181,14 +180,14 @@ public static partial class DependencyChecker
         string? raw = probe.GetCommandVersion("git.exe", "--version");
         if (string.IsNullOrWhiteSpace(raw))
         {
-            return new DependencyCheckItem(def.Id, def.DisplayName, DependencyStatus.Missing,
+            return new DependencyCheckItem(def.Id, def.DisplayName, DependencyStatus.Warning,
                 null, def.Requirement, def.AutoInstallable,
-                "未检测到 Git。", def.ManualPageUrl, def.Sources);
+                "未检测到 Git（可选组件，普通使用无需安装；仅开发者拉取源码时需要）。", def.ManualPageUrl, def.Sources, IsRequired: false);
         }
 
         return new DependencyCheckItem(def.Id, def.DisplayName, DependencyStatus.Installed,
             raw, def.Requirement, def.AutoInstallable,
-            "Git 已就绪。", def.ManualPageUrl, def.Sources);
+            "Git 已就绪。", def.ManualPageUrl, def.Sources, IsRequired: false);
     }
 
     private static DependencyCheckItem CheckVcRedist(IDependencyProbe probe)

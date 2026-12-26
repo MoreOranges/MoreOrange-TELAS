@@ -38,14 +38,15 @@ public static class DependencyCatalog
         new(
             Id: DependencyId.Git,
             DisplayName: "Git for Windows",
-            Requirement: "任意可用版本",
+            Requirement: "可选（仅开发者拉取源码需要）",
             AutoInstallable: true,
             Sources:
             [
                 new("官方源 (GitHub)", "https://api.github.com/repos/git-for-windows/git/releases/latest", IsMirror: false),
                 new("国内镜像 (npmmirror)", "https://registry.npmmirror.com/-/binary/git-for-windows/", IsMirror: true)
             ],
-            ManualPageUrl: "https://git-scm.com/download/win"),
+            ManualPageUrl: "https://git-scm.com/download/win",
+            IsRequired: false),
 
         new(
             Id: DependencyId.VcRedist,

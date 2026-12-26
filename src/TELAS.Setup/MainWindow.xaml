@@ -28,15 +28,15 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border x:Name="StepBadge1" CornerRadius="14" Padding="12,5" Margin="0,0,8,0">
+                    <Border x:Name="StepBadge1" CornerRadius="14" Padding="12,6" Margin="0,0,8,0">
                         <TextBlock x:Name="StepLabel1" Text="1. 系统检测" FontSize="12" FontWeight="SemiBold" />
                     </Border>
-                    <TextBlock Text="›" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <Border x:Name="StepBadge2" CornerRadius="14" Padding="12,5" Margin="0,0,8,0">
+                    <TextBlock Text="›" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="14" />
+                    <Border x:Name="StepBadge2" CornerRadius="14" Padding="12,6" Margin="0,0,8,0">
                         <TextBlock x:Name="StepLabel2" Text="2. 环境依赖" FontSize="12" FontWeight="SemiBold" />
                     </Border>
-                    <TextBlock Text="›" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <Border x:Name="StepBadge3" CornerRadius="14" Padding="12,5">
+                    <TextBlock Text="›" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="14" />
+                    <Border x:Name="StepBadge3" CornerRadius="14" Padding="12,6">
                         <TextBlock x:Name="StepLabel3" Text="3. 安装设置" FontSize="12" FontWeight="SemiBold" />
                     </Border>
                 </StackPanel>
@@ -72,26 +72,28 @@
                     <ItemsControl x:Name="SystemItemsList">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Margin="0,0,0,8" Padding="14,11" CornerRadius="8"
+                                <Border Margin="0,0,0,8" CornerRadius="8" ClipToBounds="True"
                                         Background="{StaticResource BgSurface}"
                                         BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="4" />
+                                            <ColumnDefinition Width="195" />
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <StackPanel>
+                                        <Border Background="{Binding BadgeFg}" />
+                                        <StackPanel Grid.Column="1" Margin="14,11,0,11">
                                             <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" />
-                                            <TextBlock Text="{Binding Requirement}" FontSize="11"
+                                            <TextBlock Text="{Binding Requirement}" FontSize="11" TextWrapping="Wrap"
                                                        Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="1" Margin="12,0">
-                                            <TextBlock Text="{Binding DetectedValue}" FontSize="13" FontWeight="Medium" />
+                                        <StackPanel Grid.Column="2" Margin="12,11">
+                                            <TextBlock Text="{Binding DetectedValue}" FontSize="13" FontWeight="Medium" TextWrapping="Wrap" />
                                             <TextBlock Text="{Binding Message}" FontSize="12" TextWrapping="Wrap"
                                                        Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
                                         </StackPanel>
-                                        <Border Grid.Column="2" CornerRadius="5" Padding="10,4" VerticalAlignment="Center"
+                                        <Border Grid.Column="3" CornerRadius="5" Padding="10,4" Margin="0,0,14,0" VerticalAlignment="Center"
                                                 Background="{Binding BadgeBg}">
                                             <TextBlock Text="{Binding BadgeText}" FontSize="11" FontWeight="SemiBold"
                                                        Foreground="{Binding BadgeFg}" />
@@ -141,17 +143,17 @@
                                         BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="180" />
+                                            <ColumnDefinition Width="210" />
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel>
-                                            <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold" />
-                                            <TextBlock Text="{Binding Requirement}" FontSize="11"
+                                            <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Requirement}" FontSize="11" TextWrapping="Wrap"
                                                        Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Margin="12,0">
-                                            <TextBlock Text="{Binding VersionText}" FontSize="13" />
+                                            <TextBlock Text="{Binding VersionText}" FontSize="13" TextWrapping="Wrap" />
                                             <TextBlock Text="{Binding Message}" FontSize="12" TextWrapping="Wrap"
                                                        Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
                                         </StackPanel>
@@ -177,8 +179,7 @@
                             <TextBlock x:Name="DownloadSpeedText" Text="0 KB/s" FontSize="12"
                                        Foreground="{StaticResource Accent}" HorizontalAlignment="Right" />
                         </Grid>
-                        <ProgressBar x:Name="DownloadProgressBar" Height="8" Margin="0,8,0,6" Minimum="0" Maximum="100"
-                                     Background="#0E1015" Foreground="{StaticResource Accent}" BorderThickness="0" />
+                        <ProgressBar x:Name="DownloadProgressBar" Height="8" Margin="0,8,0,6" Minimum="0" Maximum="100" />
                         <TextBlock x:Name="DownloadDetailText" Text="" FontSize="12"
                                    Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                     </StackPanel>
@@ -218,7 +219,8 @@
                                     Margin="10,0,0,0" Padding="16,6" Click="BrowseDir_Click" />
                         </Grid>
                         <TextBlock x:Name="DiskFreeText" Text="" FontSize="12"
-                                   Foreground="{StaticResource TextMuted}" Margin="0,6,0,0" />
+                                   Foreground="{StaticResource TextMuted}" Margin="0,8,0,4" />
+                        <ProgressBar x:Name="DiskUsageBar" Height="6" Minimum="0" Maximum="100" Value="0" />
                     </StackPanel>
                 </Border>
 
@@ -282,8 +284,7 @@
                             <TextBlock x:Name="InstallSpeedText" Text="" FontSize="12"
                                        Foreground="{StaticResource Accent}" HorizontalAlignment="Right" />
                         </Grid>
-                        <ProgressBar x:Name="InstallProgressBar" Height="10" Margin="0,8,0,6" Minimum="0" Maximum="100"
-                                     Background="#0E1015" Foreground="{StaticResource Accent}" BorderThickness="0" />
+                        <ProgressBar x:Name="InstallProgressBar" Height="10" Margin="0,8,0,6" Minimum="0" Maximum="100" />
                         <TextBlock x:Name="InstallDetailText" Text="" FontSize="12"
                                    Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                     </StackPanel>
@@ -298,6 +299,8 @@
                 <Button x:Name="CancelBtn" Content="取消" Style="{StaticResource SecondaryButton}"
                         HorizontalAlignment="Left" Click="Cancel_Click" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="OpenInstallDirBtn" Content="打开安装目录" Style="{StaticResource SecondaryButton}"
+                            Margin="0,0,10,0" Visibility="Collapsed" Click="OpenInstallDir_Click" />
                     <Button x:Name="ExitSuggestBtn" Content="退出安装" Style="{StaticResource DangerButton}"
                             Margin="0,0,10,0" Visibility="Collapsed" Click="Cancel_Click" />
                     <Button x:Name="BackBtn" Content="上一步" Style="{StaticResource SecondaryButton}"

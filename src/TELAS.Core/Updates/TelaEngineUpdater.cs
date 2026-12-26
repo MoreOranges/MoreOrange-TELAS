@@ -3,10 +3,18 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using TELAS.Core.Dependencies;
 using TELAS.Core.Downloads;
 
 namespace TELAS.Core.Updates;
+
+public enum EngineSourceMode
+{
+    Auto,
+    Official,
+    Mirror
+}
 
 public sealed record TelaReleaseInfo(
     string TagName,
@@ -37,6 +45,11 @@ public sealed record EngineUpdateResult(
 public sealed partial class TelaEngineUpdater
 {
     public const string ReleasesApiUrl = "https://api.github.com/repos/sfumato-ai/tela/releases?per_page=30";
+    public const string ReleasesWebUrl = "https://github.com/sfumato-ai/tela/releases";
+    public const string ReleasesAtomUrl = "https://github.com/sfumato-ai/tela/releases.atom";
+    public const string MirrorProxyPrefix = "https://gh-proxy.com/";
+    public const string ReleasesMirrorAtomUrl = MirrorProxyPrefix + ReleasesAtomUrl;
+    public const string ReleasesMirrorWebUrl = MirrorProxyPrefix + ReleasesWebUrl;
     public const string Cu134ArchiveName = "tela-windows-x86_64-cu134.zip";
     public const string ChecksumsFileName = "SHA256SUMS.txt";
 
@@ -49,9 +62,49 @@ public sealed partial class TelaEngineUpdater
         _downloader = downloader ?? new ResilientDownloader();
     }
 
-    public static string GetEngineDir(string installDir) => Path.Combine(Path.GetFullPath(installDir), "bin", "tela");
-    public static string GetBackupDir(string installDir) => Path.Combine(Path.GetFullPath(installDir), "bin", "tela_backup_prev");
+    public static string GetEngineDir(string installDir)
+    {
+        string fullBase = Path.GetFullPath(installDir);
+        string configPath = Path.Combine(fullBase, "data", "config.json");
+        if (File.Exists(configPath))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(configPath));
+                if (doc.RootElement.TryGetProperty("telaPath", out var tp))
+                {
+                    string? configured = tp.GetString();
+                    if (!string.IsNullOrWhiteSpace(configured))
+                    {
+                        string? dir = Path.GetDirectoryName(configured);
+                        if (!string.IsNullOrWhiteSpace(dir)) return dir;
+                    }
+                }
+            }
+            catch
+            {
+                // Fall back to default <installDir>\bin\tela.
+            }
+        }
+        return Path.Combine(fullBase, "bin", "tela");
+    }
+    public static string GetBackupDir(string installDir)
+    {
+        string engineDir = GetEngineDir(installDir);
+        string? parent = Path.GetDirectoryName(engineDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        return string.IsNullOrWhiteSpace(parent)
+            ? Path.Combine(Path.GetFullPath(installDir), "bin", "tela_backup_prev")
+            : Path.Combine(parent, "tela_backup_prev");
+    }
     public static bool HasBackup(string installDir) => File.Exists(Path.Combine(GetBackupDir(installDir), "tela.exe"));
+
+    public static string? ParseVersionOutput(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var match = Regex.Match(raw, @"\bv?(\d+\.\d+\.\d+)\b", RegexOptions.CultureInvariant);
+        if (match.Success) return "v" + match.Groups[1].Value;
+        return NormalizeTag(raw);
+    }
 
     public static string? ReadInstalledVersion(string installDir)
     {
@@ -59,14 +112,14 @@ public sealed partial class TelaEngineUpdater
         string versionFile = Path.Combine(engineDir, "tela.version");
         if (File.Exists(versionFile))
         {
-            string v = File.ReadAllText(versionFile).Trim();
-            if (!string.IsNullOrWhiteSpace(v)) return NormalizeTag(v);
+            string? parsed = ParseVersionOutput(File.ReadAllText(versionFile).Trim());
+            if (!string.IsNullOrWhiteSpace(parsed)) return parsed;
         }
 
         string exePath = Path.Combine(engineDir, "tela.exe");
         if (!File.Exists(exePath)) return null;
 
-        return RunTelaVersion(exePath);
+        return ParseVersionOutput(RunTelaVersion(exePath));
     }
 
     public static string NormalizeTag(string raw)
@@ -122,12 +175,92 @@ public sealed partial class TelaEngineUpdater
         return null;
     }
 
+    public static IReadOnlyList<TelaReleaseInfo> ParseReleasesAtom(string xml)
+    {
+        var doc = XDocument.Parse(xml);
+        XNamespace atom = "http://www.w3.org/2005/Atom";
+        var result = new List<TelaReleaseInfo>();
+
+        foreach (var entry in doc.Descendants(atom + "entry"))
+        {
+            string? link = entry.Elements(atom + "link")
+                .FirstOrDefault(l => (string?)l.Attribute("rel") == "alternate")
+                ?.Attribute("href")?.Value;
+            string? tag = null;
+            if (!string.IsNullOrWhiteSpace(link))
+            {
+                var idx = link.LastIndexOf('/');
+                if (idx >= 0 && idx + 1 < link.Length) tag = link[(idx + 1)..].Trim();
+            }
+            if (string.IsNullOrWhiteSpace(tag))
+            {
+                tag = entry.Element(atom + "title")?.Value?.Trim();
+            }
+            if (string.IsNullOrWhiteSpace(tag)) continue;
+
+            var updatedText = entry.Element(atom + "updated")?.Value;
+            DateTimeOffset publishedAt = DateTimeOffset.TryParse(updatedText, out var dt) ? dt : DateTimeOffset.MinValue;
+            string baseDownload = $"https://github.com/sfumato-ai/tela/releases/download/{tag}";
+            result.Add(new TelaReleaseInfo(
+                TagName: tag,
+                PublishedAt: publishedAt,
+                ArchiveUrl: $"{baseDownload}/{Cu134ArchiveName}",
+                ChecksumsUrl: $"{baseDownload}/{ChecksumsFileName}",
+                HtmlUrl: link ?? $"{ReleasesWebUrl}/tag/{tag}"));
+        }
+
+        return result;
+    }
+
     public async Task<IReadOnlyList<TelaReleaseInfo>> FetchVersionListAsync(
         string installDir,
         int previousCount = 2,
+        EngineSourceMode sourceMode = EngineSourceMode.Auto,
         CancellationToken ct = default)
     {
         string? currentTag = ReadInstalledVersion(installDir);
+        IReadOnlyList<TelaReleaseInfo>? parsed = null;
+        Exception? lastError = null;
+
+        var attempts = sourceMode switch
+        {
+            EngineSourceMode.Mirror => new[] { "mirror-atom", "official-atom", "official-api" },
+            EngineSourceMode.Official => new[] { "official-api", "official-atom" },
+            _ => new[] { "official-api", "official-atom", "mirror-atom" }
+        };
+
+        foreach (var step in attempts)
+        {
+            try
+            {
+                parsed = step switch
+                {
+                    "official-api" => await FetchFromApiAsync(ct),
+                    "official-atom" => await FetchFromAtomAsync(ReleasesAtomUrl, ct),
+                    "mirror-atom" => await FetchFromAtomAsync(ReleasesMirrorAtomUrl, ct),
+                    _ => null
+                };
+                if (parsed is { Count: > 0 }) break;
+            }
+            catch (Exception ex)
+            {
+                lastError = ex;
+            }
+        }
+
+        if (parsed is null || parsed.Count == 0)
+        {
+            string hint = lastError?.Message.Contains("403", StringComparison.OrdinalIgnoreCase) == true
+                ? "GitHub API 触发 403 限流，且备用源也未连接成功。可切换「国内镜像」或直接点击下方官方/镜像地址手动下载。"
+                : $"拉取失败（{lastError?.Message ?? "无可用版本"}）。可切换「国内镜像」或点击下方地址手动下载。";
+            throw new InvalidOperationException(hint, lastError);
+        }
+
+        return SelectVersionWindow(parsed, currentTag, previousCount);
+    }
+
+    private async Task<IReadOnlyList<TelaReleaseInfo>> FetchFromApiAsync(CancellationToken ct)
+    {
         using var req = new HttpRequestMessage(HttpMethod.Get, ReleasesApiUrl);
         req.Headers.UserAgent.ParseAdd("TELAS-Launcher/1.0");
 
@@ -169,7 +302,17 @@ public sealed partial class TelaEngineUpdater
             }
         }
 
-        return SelectVersionWindow(parsed, currentTag, previousCount);
+        return parsed;
+    }
+
+    private async Task<IReadOnlyList<TelaReleaseInfo>> FetchFromAtomAsync(string url, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.UserAgent.ParseAdd("TELAS-Launcher/1.0");
+        using var resp = await _httpClient.SendAsync(req, ct);
+        resp.EnsureSuccessStatusCode();
+        string xml = await resp.Content.ReadAsStringAsync(ct);
+        return ParseReleasesAtom(xml);
     }
 
     public async Task<EngineUpdateResult> InstallReleaseAsync(
@@ -177,6 +320,7 @@ public sealed partial class TelaEngineUpdater
         TelaReleaseInfo release,
         IProgress<EngineUpdateProgress>? progress = null,
         Func<StallPromptContext, Task<StallResolution>>? onStalled = null,
+        EngineSourceMode sourceMode = EngineSourceMode.Auto,
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(release.ArchiveUrl))
@@ -192,11 +336,11 @@ public sealed partial class TelaEngineUpdater
         try
         {
             string archivePath = Path.Combine(tempDir, Cu134ArchiveName);
-            var archiveSources = new[]
-            {
-                new DownloadSource("GitHub 官方", release.ArchiveUrl, IsMirror: false),
-                new DownloadSource("国内代理 (gh-proxy.com)", "https://gh-proxy.com/" + release.ArchiveUrl, IsMirror: true)
-            };
+            var officialArchive = new DownloadSource("GitHub 官方", release.ArchiveUrl, IsMirror: false);
+            var mirrorArchive = new DownloadSource("国内代理 (gh-proxy.com)", MirrorProxyPrefix + release.ArchiveUrl, IsMirror: true);
+            DownloadSource[] archiveSources = sourceMode == EngineSourceMode.Mirror
+                ? [mirrorArchive, officialArchive]
+                : [officialArchive, mirrorArchive];
 
             var dlProgress = new Progress<DownloadProgress>(p =>
             {
@@ -217,11 +361,11 @@ public sealed partial class TelaEngineUpdater
             {
                 progress?.Report(new EngineUpdateProgress("校验文件", 82, 0, "正在校验 SHA256…"));
                 string sumsPath = Path.Combine(tempDir, ChecksumsFileName);
-                var sumsSources = new[]
-                {
-                    new DownloadSource("GitHub 官方", release.ChecksumsUrl, IsMirror: false),
-                    new DownloadSource("国内代理 (gh-proxy.com)", "https://gh-proxy.com/" + release.ChecksumsUrl, IsMirror: true)
-                };
+                var officialSums = new DownloadSource("GitHub 官方", release.ChecksumsUrl, IsMirror: false);
+                var mirrorSums = new DownloadSource("国内代理 (gh-proxy.com)", MirrorProxyPrefix + release.ChecksumsUrl, IsMirror: true);
+                DownloadSource[] sumsSources = sourceMode == EngineSourceMode.Mirror
+                    ? [mirrorSums, officialSums]
+                    : [officialSums, mirrorSums];
                 var sumsResult = await _downloader.DownloadAsync(sumsSources, sumsPath, release.HtmlUrl, cancellationToken: ct);
                 if (sumsResult.Succeeded)
                 {
@@ -370,8 +514,10 @@ public sealed partial class TelaEngineUpdater
             };
             if (!proc.Start()) return null;
             string stdout = proc.StandardOutput.ReadToEnd();
+            string stderr = proc.StandardError.ReadToEnd();
             if (!proc.WaitForExit(10000)) { try { proc.Kill(true); } catch { /* ignore */ } return null; }
-            return proc.ExitCode == 0 ? stdout.Trim() : null;
+            string combined = string.IsNullOrWhiteSpace(stdout) ? stderr : stdout;
+            return proc.ExitCode == 0 ? combined.Trim() : null;
         }
         catch
         {

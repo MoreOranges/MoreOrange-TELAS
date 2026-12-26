@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -142,6 +143,21 @@ switch (args[0].ToLowerInvariant())
         Directory.CreateDirectory(dir);
         Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });
         Console.WriteLine(JsonSerializer.Serialize(new { ok = true, path = dir }, jsonOptions));
+        return 0;
+    }
+
+    case "pack-zip":
+    {
+        if (args.Length < 3)
+        {
+            Console.Error.WriteLine(JsonSerializer.Serialize(new { error = "用法: telas-cli pack-zip <sourceDir> <destZip>" }, jsonOptions));
+            return 1;
+        }
+        string srcDir = Path.GetFullPath(args[1]);
+        string destZip = Path.GetFullPath(args[2]);
+        if (File.Exists(destZip)) File.Delete(destZip);
+        ZipFile.CreateFromDirectory(srcDir, destZip, CompressionLevel.Optimal, includeBaseDirectory: false);
+        Console.WriteLine(JsonSerializer.Serialize(new { ok = true, zip = destZip, sizeBytes = new FileInfo(destZip).Length }, jsonOptions));
         return 0;
     }
 

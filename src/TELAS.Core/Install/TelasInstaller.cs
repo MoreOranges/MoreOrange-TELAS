@@ -4,6 +4,8 @@ using System.Text.Json;
 using Microsoft.Win32;
 using TELAS.Core.Downloads;
 using TELAS.Core.Models;
+using TELAS.Core.Runtime;
+using TELAS.Core.SystemCheck;
 
 namespace TELAS.Core.Install;
 
@@ -39,7 +41,7 @@ public sealed class TelasInstaller
         _downloader = downloader ?? new ResilientDownloader();
     }
 
-    public static string BuildDefaultConfigJson(string installDir)
+    public static string BuildDefaultConfigJson(string installDir, int? detectedVramMiB = null)
     {
         string full = Path.GetFullPath(installDir);
         var config = new
@@ -51,7 +53,7 @@ public sealed class TelasInstaller
             engineMode = "auto",
             servePort = 8765,
             residentEngine = true,
-            defaultVramBudget = "16gb"
+            defaultVramBudget = MemoryOptimizer.RecommendVramBudget(detectedVramMiB)
         };
         return JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true }) + "\n";
     }
@@ -95,9 +97,11 @@ public sealed class TelasInstaller
 
                 await ExtractPayloadAsync(payloadZip, installDir, clientShare, progress, cancellationToken);
 
-                // Write clean default config pointing modelsDir to <installDir>\models (no hardcoded E:\ComfyUI-aki-v3).
+                // Write clean default config pointing modelsDir to <installDir>\models (no hardcoded E:\ComfyUI-aki-v3)
+                // and auto-selecting defaultVramBudget from the detected NVIDIA GPU VRAM.
+                int? detectedVramMiB = TryDetectPrimaryNvidiaVramMiB(installDir);
                 string configPath = Path.Combine(installDir, "data", "config.json");
-                await File.WriteAllTextAsync(configPath, BuildDefaultConfigJson(installDir), cancellationToken);
+                await File.WriteAllTextAsync(configPath, BuildDefaultConfigJson(installDir, detectedVramMiB), cancellationToken);
             }
 
             if (modelsToInstall.Count > 0)
@@ -168,6 +172,19 @@ public sealed class TelasInstaller
         catch (Exception ex)
         {
             return new InstallOutcome(false, false, installDir, importedModels, downloadedModels, manualUrls, ex.Message);
+        }
+    }
+
+    private static int? TryDetectPrimaryNvidiaVramMiB(string installDir)
+    {
+        try
+        {
+            var snap = new WindowsHardwareProbe().Capture(installDir);
+            return snap.Gpus.FirstOrDefault(g => g.IsNvidia)?.VramMiB;
+        }
+        catch
+        {
+            return null;
         }
     }
 

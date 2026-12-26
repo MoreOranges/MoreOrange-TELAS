@@ -129,4 +129,28 @@ public class SystemEvaluatorTests
         Assert.Equal(SystemVerdict.Pass, result.Verdict);
         Assert.Contains("RTX 4060", Item(result, "gpu").DetectedValue);
     }
+
+    [Fact]
+    public void DiskSpace_PassesWhenAnotherDriveHasEnoughSpace_AndListsAllDrives()
+    {
+        var snapshot = new HardwareSnapshot(
+            OsDescription: "Windows 11",
+            IsWindows64Bit: true,
+            TotalRamMiB: 32768,
+            Gpus: [new GpuInfo("NVIDIA GeForce RTX 4060", true, 8192, "581.00", "13.0")],
+            TargetPath: @"C:\",
+            FreeDiskBytes: 1L * SystemEvaluator.GiB,
+            AllDrives:
+            [
+                new DriveSpaceInfo(@"C:\", 1L * SystemEvaluator.GiB, 200L * SystemEvaluator.GiB),
+                new DriveSpaceInfo(@"D:\", 200L * SystemEvaluator.GiB, 500L * SystemEvaluator.GiB)
+            ]);
+
+        var result = SystemEvaluator.Evaluate(snapshot, new SystemCheckOptions(@"C:\", IncludeModels: true));
+        var disk = Item(result, "disk");
+        Assert.Equal(CheckStatus.Pass, disk.Status);
+        Assert.Contains(@"C:\", disk.DetectedValue);
+        Assert.Contains(@"D:\", disk.DetectedValue);
+        Assert.Contains(@"D:\", disk.Message);
+    }
 }

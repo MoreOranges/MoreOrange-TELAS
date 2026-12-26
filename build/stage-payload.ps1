@@ -36,7 +36,7 @@ foreach ($item in $itemsToCopy) {
     if (!(Test-Path $dstParent)) { New-Item -ItemType Directory -Path $dstParent -Force | Out-Null }
 
     if ((Get-Item $src).PSIsContainer) {
-        robocopy $src $dst /E /XD .git .cache logs tmp /XF *.log *.tmp | Out-Null
+        robocopy $src $dst /E /XJ /XD .git .cache logs tmp data uploads outputs models /XF *.log *.tmp | Out-Null
         if ($LASTEXITCODE -ge 8) { throw "robocopy 复制失败: $src (exit $LASTEXITCODE)" }
     } else {
         Copy-Item -LiteralPath $src -Destination $dst -Force
@@ -63,9 +63,12 @@ foreach ($doc in @("F:\telas\docs\AGENTS.md", "F:\telas\docs\USER_GUIDE.md")) {
     }
 }
 
-# 压缩为 payload.zip
+# 使用 .NET 8 ZipFile (telas-cli pack-zip) 打包 Zip64（无 2GB 限制，兼容安装器解压）
 if (Test-Path $payloadZip) { Remove-Item $payloadZip -Force }
 Write-Host "==> 正在生成 $payloadZip ..."
-Compress-Archive -Path (Join-Path $stagingDir "*") -DestinationPath $payloadZip -CompressionLevel Optimal
+$packCli = "F:\telas\src\TELAS.Cli\bin\Release\net8.0\telas-cli.exe"
+if (!(Test-Path $packCli)) { $packCli = "F:\telas\artifacts\publish\cli\telas-cli.exe" }
+& $packCli pack-zip $stagingDir $payloadZip
+if ($LASTEXITCODE -ne 0) { throw "pack-zip 压缩失败 (exit $LASTEXITCODE)" }
 
 Write-Host "==> 组包完成: $payloadZip" -ForegroundColor Green

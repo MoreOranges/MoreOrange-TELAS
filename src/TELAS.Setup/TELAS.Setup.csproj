@@ -9,6 +9,7 @@
     <RootNamespace>TELAS.Setup</RootNamespace>
     <AssemblyName>TELAS-Setup</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\assets\telas.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

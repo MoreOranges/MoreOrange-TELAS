@@ -25,6 +25,11 @@ public sealed record GpuInfo(
     string? DriverVersion,
     string? CudaVersion);
 
+public sealed record DriveSpaceInfo(
+    string Name,
+    long FreeBytes,
+    long TotalBytes);
+
 public sealed record HardwareSnapshot(
     string OsDescription,
     bool IsWindows64Bit,
@@ -32,7 +37,8 @@ public sealed record HardwareSnapshot(
     IReadOnlyList<GpuInfo> Gpus,
     string TargetPath,
     long FreeDiskBytes,
-    string? ProbeWarning = null);
+    string? ProbeWarning = null,
+    IReadOnlyList<DriveSpaceInfo>? AllDrives = null);
 
 public sealed record SystemCheckItem(
     string Key,

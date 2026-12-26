@@ -42,6 +42,7 @@ public sealed partial class WindowsHardwareProbe : IHardwareProbe
         string? warning = null;
         long totalRamMiB = GetTotalRamMiB();
         long freeDiskBytes = GetFreeDiskBytes(normalizedPath, ref warning);
+        var allDrives = ProbeAllFixedDrives(ref warning);
         var gpus = ProbeGpus(ref warning);
 
         return new HardwareSnapshot(
@@ -51,7 +52,8 @@ public sealed partial class WindowsHardwareProbe : IHardwareProbe
             Gpus: gpus,
             TargetPath: Path.GetPathRoot(normalizedPath) ?? normalizedPath,
             FreeDiskBytes: freeDiskBytes,
-            ProbeWarning: warning);
+            ProbeWarning: warning,
+            AllDrives: allDrives);
     }
 
     private static long GetTotalRamMiB()
@@ -79,6 +81,24 @@ public sealed partial class WindowsHardwareProbe : IHardwareProbe
             warning = AppendWarning(warning, $"读取磁盘空间失败：{ex.Message}");
             return 0;
         }
+    }
+
+    private static List<DriveSpaceInfo> ProbeAllFixedDrives(ref string? warning)
+    {
+        var drives = new List<DriveSpaceInfo>();
+        try
+        {
+            foreach (var d in DriveInfo.GetDrives())
+            {
+                if (!d.IsReady || d.DriveType != DriveType.Fixed) continue;
+                drives.Add(new DriveSpaceInfo(d.Name, d.AvailableFreeSpace, d.TotalSize));
+            }
+        }
+        catch (Exception ex)
+        {
+            warning = AppendWarning(warning, $"枚举磁盘列表失败：{ex.Message}");
+        }
+        return drives;
     }
 
     private static IReadOnlyList<GpuInfo> ProbeGpus(ref string? warning)

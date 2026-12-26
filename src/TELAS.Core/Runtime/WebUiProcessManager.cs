@@ -31,7 +31,7 @@ public sealed class WebUiProcessManager : IDisposable
     private readonly HttpClient _httpClient;
     private readonly object _logLock = new();
     private readonly Queue<string> _recentLogs = new();
-    private const int MaxLogLines = 500;
+    private const int MaxLogLines = 200;
 
     private Process? _process;
 

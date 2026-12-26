@@ -35,7 +35,7 @@ public static partial class SystemEvaluator
         items.Add(EvaluateDriverCuda(primaryNvidia));
         items.Add(EvaluateVram(primaryNvidia));
         items.Add(EvaluateRam(snapshot.TotalRamMiB));
-        items.Add(EvaluateDisk(snapshot.TargetPath, snapshot.FreeDiskBytes, options.IncludeModels));
+        items.Add(EvaluateDisk(snapshot.TargetPath, snapshot.FreeDiskBytes, options.IncludeModels, snapshot.AllDrives));
 
         bool hasFail = items.Any(i => i.Status == CheckStatus.Fail);
         bool hasWarn = items.Any(i => i.Status == CheckStatus.Warn);
@@ -261,16 +261,53 @@ public static partial class SystemEvaluator
             Message: "系统内存充足。");
     }
 
-    private static SystemCheckItem EvaluateDisk(string targetPath, long freeDiskBytes, bool includeModels)
+    private static SystemCheckItem EvaluateDisk(
+        string targetPath,
+        long freeDiskBytes,
+        bool includeModels,
+        IReadOnlyList<DriveSpaceInfo>? allDrives = null)
     {
-        double freeGiB = freeDiskBytes / (double)GiB;
         long requiredBytes = includeModels ? MinWithModelsDiskBytes : MinBaseDiskBytes;
         double requiredGiB = requiredBytes / (double)GiB;
-        string rootLabel = string.IsNullOrWhiteSpace(targetPath) ? "目标盘" : targetPath;
-        string detected = $"{freeGiB:F1} GB 可用（{rootLabel}）";
         string reqText = includeModels
             ? $"至少 {requiredGiB:F0} GB（含 MiniMax H3 模型）"
             : $"至少 {requiredGiB:F0} GB（仅本体；加模型约 33 GB）";
+
+        if (allDrives is { Count: > 0 })
+        {
+            string summary = string.Join("  ·  ", allDrives.Select(d =>
+                $"{d.Name} 可用 {d.FreeBytes / (double)GiB:F1} GB"));
+            var best = allDrives.OrderByDescending(d => d.FreeBytes).First();
+            bool anyEnough = best.FreeBytes >= requiredBytes;
+            bool anyModels = best.FreeBytes >= MinWithModelsDiskBytes;
+
+            if (!anyEnough)
+            {
+                return new SystemCheckItem(
+                    Key: "disk",
+                    Title: "磁盘剩余空间",
+                    Status: CheckStatus.Fail,
+                    DetectedValue: summary,
+                    Requirement: reqText,
+                    Message: $"所有磁盘可用空间均不足 {requiredGiB:F0} GB（最大可用：{best.Name} {best.FreeBytes / (double)GiB:F1} GB），请清理空间后再安装。");
+            }
+
+            string okMsg = !includeModels && !anyModels
+                ? $"可用空间足够安装本体（建议装到 {best.Name}）；若后续加模型需预留约 33 GB。"
+                : $"空间充足（共检测 {allDrives.Count} 个磁盘，推荐安装到剩余最大的 {best.Name}，可用 {best.FreeBytes / (double)GiB:F1} GB）。";
+
+            return new SystemCheckItem(
+                Key: "disk",
+                Title: "磁盘剩余空间",
+                Status: CheckStatus.Pass,
+                DetectedValue: summary,
+                Requirement: reqText,
+                Message: okMsg);
+        }
+
+        double freeGiB = freeDiskBytes / (double)GiB;
+        string rootLabel = string.IsNullOrWhiteSpace(targetPath) ? "目标盘" : targetPath;
+        string detected = $"{freeGiB:F1} GB 可用（{rootLabel}）";
 
         if (freeDiskBytes < requiredBytes)
         {

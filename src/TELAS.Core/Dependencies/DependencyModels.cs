@@ -32,7 +32,8 @@ public sealed record DependencyDefinition(
     string Requirement,
     bool AutoInstallable,
     IReadOnlyList<DownloadSource> Sources,
-    string ManualPageUrl);
+    string ManualPageUrl,
+    bool IsRequired = true);
 
 public sealed record DependencyCheckItem(
     DependencyId Id,
@@ -43,7 +44,8 @@ public sealed record DependencyCheckItem(
     bool AutoInstallable,
     string Message,
     string ManualPageUrl,
-    IReadOnlyList<DownloadSource> Sources);
+    IReadOnlyList<DownloadSource> Sources,
+    bool IsRequired = true);
 
 public sealed record DependencyCheckResult(
     bool AllReady,
