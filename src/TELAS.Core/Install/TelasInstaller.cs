@@ -121,7 +121,15 @@ public sealed class TelasInstaller
 
                     if (File.Exists(localSource))
                     {
-                        await CopyFileWithProgressAsync(localSource, destPath, model.DisplayName, basePct, perModel, progress, cancellationToken);
+                        if (string.Equals(Path.GetFullPath(localSource), Path.GetFullPath(destPath), StringComparison.OrdinalIgnoreCase))
+                        {
+                            progress?.Report(new InstallProgressReport(basePct + perModel, "导入本地模型",
+                                $"模型已在目标目录，跳过复制：{model.DisplayName}"));
+                        }
+                        else
+                        {
+                            await CopyFileWithProgressAsync(localSource, destPath, model.DisplayName, basePct, perModel, progress, cancellationToken);
+                        }
                         importedModels.Add(model.DisplayName);
                         continue;
                     }

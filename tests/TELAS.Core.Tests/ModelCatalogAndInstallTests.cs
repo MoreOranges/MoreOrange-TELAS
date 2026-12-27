@@ -86,4 +86,26 @@ public class ModelCatalogAndInstallTests : IDisposable
         Assert.True(File.Exists(Path.Combine(installDir, "data", "config.json")));
         Assert.Equal(modelBytes, await File.ReadAllBytesAsync(Path.Combine(installDir, "models", optionalModel.RelativePath)));
     }
+
+    [Fact]
+    public async Task InstallAsync_SkipsCopyWhenSourceAndDestModelAreSamePath()
+    {
+        var optionalModel = ModelCatalog.Optional[0];
+        string modelPath = Path.Combine(_tempDir, "models", optionalModel.RelativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(modelPath)!);
+        var modelBytes = Encoding.UTF8.GetBytes("same-path-model-data");
+        await File.WriteAllBytesAsync(modelPath, modelBytes);
+
+        var installer = new TelasInstaller();
+        var outcome = await installer.InstallAsync(new InstallRequest(
+            SetupSourceDir: _tempDir,
+            InstallDir: _tempDir,
+            InstallClientAndWebUi: false,
+            InstallRequiredModels: false,
+            OptionalModels: [optionalModel]));
+
+        Assert.True(outcome.Succeeded);
+        Assert.Single(outcome.ImportedModels);
+        Assert.Equal(modelBytes, await File.ReadAllBytesAsync(modelPath));
+    }
 }
