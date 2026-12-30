@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 
+using TELAS.Core.Network;
+
 namespace TELAS.Core.Runtime;
 
 public sealed record TelasPaths(
@@ -155,6 +157,12 @@ public sealed class WebUiProcessManager : IDisposable
             StandardErrorEncoding = Encoding.UTF8
         };
         startInfo.Environment["PORT"] = DefaultPort.ToString();
+        var proxy = ProxySettings.LoadFromDataDir(paths.DataDir);
+        ProxySettings.ApplyToProcessEnvironment(startInfo, proxy);
+        if (proxy.BuildProxyUri() is { } proxyUri)
+        {
+            EmitLog($"[TELAS] 已为 WebUI/引擎注入代理：{proxyUri}");
+        }
 
         var proc = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
         proc.OutputDataReceived += (_, e) => { if (e.Data is not null) EmitLog(e.Data); };

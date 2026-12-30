@@ -35,6 +35,8 @@
                     <Button x:Name="NavSystemBtn" Content="▣  电脑配置检测" Style="{StaticResource NavButton}" Click="NavSystem_Click" />
                     <Button x:Name="NavDepsBtn" Content="▤  环境依赖检测" Style="{StaticResource NavButton}" Click="NavDeps_Click" />
                     <Button x:Name="NavUpgradeBtn" Content="↻  TELA 引擎升级" Style="{StaticResource NavButton}" Click="NavUpgrade_Click" />
+                    <Button x:Name="NavModelsBtn" Content="◈  模型管理与下载" Style="{StaticResource NavButton}" Click="NavModels_Click" />
+                    <Button x:Name="NavProxyBtn" Content="⇄  网络代理设置" Style="{StaticResource NavButton}" Click="NavProxy_Click" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -134,7 +136,10 @@
                                     <ComboBox x:Name="VramBudgetCombo" Grid.Column="1" Height="30"
                                               SelectionChanged="ConfigControl_Changed">
                                         <ComboBoxItem Content="auto" />
+                                        <ComboBoxItem Content="3gb" />
+                                        <ComboBoxItem Content="4gb" />
                                         <ComboBoxItem Content="6gb" />
+                                        <ComboBoxItem Content="7gb" />
                                         <ComboBoxItem Content="8gb" />
                                         <ComboBoxItem Content="12gb" />
                                         <ComboBoxItem Content="16gb" />
@@ -425,6 +430,261 @@
                                 Margin="14,0,0,0" VerticalAlignment="Center" Click="InstallRelease_Click" />
                     </Grid>
                 </Border>
+            </Grid>
+
+            <!-- Page: Models Scan, Search & Download (Separate Tab) -->
+            <Grid x:Name="PageModels" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="模型管理与下载" FontSize="20" FontWeight="SemiBold" />
+                        <TextBlock Text="扫描本地白名单模型目录，或从国内/国外模型源搜索并下载（下载完成后自动 SHA-256 校验）。"
+                                   FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="0,3,0,0" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Content="打开模型目录" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Click="OpenModels_Click" />
+                        <Button Content="重新扫描本地" Style="{StaticResource PrimaryButton}" Click="ScanLocalModels_Click" />
+                    </StackPanel>
+                </Grid>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <!-- Local Scanned Models -->
+                        <Border Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}"
+                                BorderThickness="1" CornerRadius="10" Padding="16,14" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,8">
+                                    <TextBlock x:Name="LocalModelsHeader" Text="本地已安装模型（白名单）" FontSize="14" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="LocalModelsDirText" Text="" FontSize="11.5" Foreground="{DynamicResource TextMuted}"
+                                               HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                </Grid>
+                                <ListBox x:Name="LocalModelsList" MaxHeight="160" Background="Transparent" BorderThickness="0"
+                                         Foreground="{DynamicResource TextPrimary}">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="2,3">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="130" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="90" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Category}" FontSize="12" FontWeight="SemiBold" />
+                                                <TextBlock Grid.Column="1" Text="{Binding RelativePath}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="2" Text="{Binding SizeText}" FontSize="12" HorizontalAlignment="Right" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Online Model Search & Download -->
+                        <Border Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}"
+                                BorderThickness="1" CornerRadius="10" Padding="16,14" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="在线搜索并下载模型" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10" />
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="185" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox x:Name="ModelSourceCombo" Height="31" SelectedIndex="0" Margin="0,0,8,0">
+                                        <ComboBoxItem Content="国内源 (hf-mirror.com)" Tag="domestic" />
+                                        <ComboBoxItem Content="国外源 (huggingface.co)" Tag="foreign" />
+                                    </ComboBox>
+                                    <TextBox x:Name="ModelSearchBox" Grid.Column="1" Height="31" VerticalContentAlignment="Center"
+                                             Padding="8,0" Text="minimax-h3" Margin="0,0,8,0" />
+                                    <Button x:Name="SearchModelsBtn" Grid.Column="2" Content="搜索模型" Style="{StaticResource PrimaryButton}"
+                                            Padding="16,6" Click="SearchModels_Click" />
+                                </Grid>
+
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                    <TextBlock Text="快捷搜索：" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <Button Content="minimax-h3" Style="{StaticResource SecondaryButton}" Padding="8,2" FontSize="11.5" Margin="0,0,6,0" Click="QuickSearchH3_Click" />
+                                    <Button Content="sfumato-ai" Style="{StaticResource SecondaryButton}" Padding="8,2" FontSize="11.5" Margin="0,0,6,0" Click="QuickSearchSfumato_Click" />
+                                    <Button Content="pika h3" Style="{StaticResource SecondaryButton}" Padding="8,2" FontSize="11.5" Click="QuickSearchPika_Click" />
+                                </StackPanel>
+
+                                <TextBlock x:Name="ModelSearchStatusText" Text="选择国内或国外源，输入关键词后点击「搜索模型」。"
+                                           FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,8" TextWrapping="Wrap" />
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1*" />
+                                        <ColumnDefinition Width="1.2*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,8,0">
+                                        <TextBlock Text="1. 选择模型仓库" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                        <ListBox x:Name="HubReposList" Height="175" Background="{DynamicResource BgCanvas}"
+                                                 BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                                                 Foreground="{DynamicResource TextPrimary}" SelectionChanged="HubReposList_SelectionChanged">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Margin="4,3">
+                                                        <TextBlock Text="{Binding RepoId}" FontSize="12.5" FontWeight="SemiBold" />
+                                                        <TextBlock FontSize="11" Foreground="{DynamicResource TextMuted}">
+                                                            <Run Text="下载: " /><Run Text="{Binding Downloads}" /><Run Text="  ·  赞: " /><Run Text="{Binding Likes}" />
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                        <TextBlock Text="2. 选择要下载的 .safetensors 文件" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                        <ListBox x:Name="HubFilesList" Height="175" Background="{DynamicResource BgCanvas}"
+                                                 BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                                                 Foreground="{DynamicResource TextPrimary}" SelectionChanged="HubFilesList_SelectionChanged">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="4,3">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding FileName}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding Path}" FontSize="10.5" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" />
+                                                        </StackPanel>
+                                                        <TextBlock Grid.Column="1" Text="{Binding SizeText}" FontSize="11.5" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid Margin="0,10,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="260" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="保存到子目录：" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <ComboBox x:Name="TargetSubdirCombo" Grid.Column="1" Height="30" />
+                                    <Button x:Name="DownloadModelBtn" Grid.Column="3" Content="下载并自动校验"
+                                            Style="{StaticResource PrimaryButton}" Padding="16,6" Click="DownloadModel_Click" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Download Progress Footer -->
+                <Border Grid.Row="2" Margin="0,10,0,0" Padding="14,12" CornerRadius="8"
+                        Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
+                    <StackPanel>
+                        <Grid>
+                            <TextBlock x:Name="ModelDlStatusText" Text="就绪：选择仓库文件后点击「下载并自动校验」" FontSize="12.5" FontWeight="SemiBold" />
+                            <TextBlock x:Name="ModelDlSpeedText" Text="" FontSize="12" Foreground="{DynamicResource Accent}" HorizontalAlignment="Right" />
+                        </Grid>
+                        <ProgressBar x:Name="ModelDlProgressBar" Height="8" Margin="0,7,0,5" Minimum="0" Maximum="100" />
+                        <TextBlock x:Name="ModelDlDetailText" Text="下载完成后将自动计算 SHA-256 与官方 LFS 哈希比对。"
+                                   FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Page: Network Proxy Settings (Separate Tab) -->
+            <Grid x:Name="PageProxy" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <StackPanel Margin="0,0,0,16">
+                    <TextBlock Text="网络代理设置" FontSize="20" FontWeight="SemiBold" />
+                    <TextBlock Text="控制启动器自身（模型搜索/下载、引擎升级）以及 TELA-WebUI 子进程的代理开关与端口。"
+                               FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="0,3,0,0" />
+                </StackPanel>
+
+                <StackPanel Grid.Row="1">
+                    <Border Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}"
+                            BorderThickness="1" CornerRadius="10" Padding="20,18" Margin="0,0,0,14">
+                        <StackPanel>
+                            <CheckBox x:Name="ProxyEnabledCheck" Content="开启网络代理（关闭时全部走本机直连）"
+                                      FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,16"
+                                      Checked="ProxyEnabledCheck_Changed" Unchecked="ProxyEnabledCheck_Changed" />
+
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="120" />
+                                    <ColumnDefinition Width="160" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="代理协议" FontSize="13" VerticalAlignment="Center" />
+                                <ComboBox x:Name="ProxyProtocolCombo" Grid.Column="1" Height="31" SelectedIndex="0">
+                                    <ComboBoxItem Content="HTTP / HTTPS" Tag="http" />
+                                    <ComboBoxItem Content="SOCKS5" Tag="socks5" />
+                                </ComboBox>
+                                <TextBlock Grid.Column="2" Text="常见代理软件（Clash/v2rayN）默认 HTTP 端口" FontSize="12"
+                                           Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="120" />
+                                    <ColumnDefinition Width="220" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="代理地址" FontSize="13" VerticalAlignment="Center" />
+                                <TextBox x:Name="ProxyHostBox" Grid.Column="1" Height="31" VerticalContentAlignment="Center"
+                                         Padding="8,0" Text="127.0.0.1" />
+                                <TextBlock Grid.Column="2" Text="本机代理通常填 127.0.0.1" FontSize="12"
+                                           Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="120" />
+                                    <ColumnDefinition Width="140" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="代理端口" FontSize="13" VerticalAlignment="Center" />
+                                <TextBox x:Name="ProxyPortBox" Grid.Column="1" Height="31" VerticalContentAlignment="Center"
+                                         Padding="8,0" Text="7890" />
+                                <TextBlock Grid.Column="2" Text="可自定义（1–65535），常见端口：7890 / 10808 / 10809" FontSize="12"
+                                           Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="SaveProxyBtn" Content="保存代理设置" Style="{StaticResource PrimaryButton}"
+                                        Padding="18,8" Margin="0,0,10,0" Click="SaveProxy_Click" />
+                                <Button x:Name="TestProxyBtn" Content="测试连通性" Style="{StaticResource SecondaryButton}"
+                                        Padding="18,8" Click="TestProxy_Click" />
+                            </StackPanel>
+
+                            <TextBlock x:Name="ProxyStatusText" Text="配置保存在 data\launcher-proxy.json，保存后立即对模型搜索下载生效。"
+                                       FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="0,12,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}"
+                            BorderThickness="1" CornerRadius="10" Padding="18,14">
+                        <StackPanel>
+                            <TextBlock Text="连通性测试结果" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,8" />
+                            <ItemsControl x:Name="ProxyProbeList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="190" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Message}" FontSize="12.5" Foreground="{DynamicResource TextMuted}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
             </Grid>
         </Grid>
     </Grid>

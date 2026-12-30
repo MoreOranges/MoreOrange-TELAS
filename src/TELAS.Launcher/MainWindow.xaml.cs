@@ -11,6 +11,8 @@ using System.Windows.Threading;
 using TELAS.Core.Dependencies;
 using TELAS.Core.Downloads;
 using TELAS.Core.EnvironmentConfig;
+using TELAS.Core.Models;
+using TELAS.Core.Network;
 using TELAS.Core.Runtime;
 using TELAS.Core.SystemCheck;
 using TELAS.Core.Updates;
@@ -55,6 +57,9 @@ public partial class MainWindow : Window
     private bool _systemChecked;
     private bool _depsChecked;
     private bool _loadingConfig;
+    private bool _modelsLoaded;
+    private bool _proxyLoaded;
+    private CancellationTokenSource? _modelDownloadCts;
 
     public MainWindow()
     {
@@ -88,6 +93,9 @@ public partial class MainWindow : Window
         };
         Closing += (_, _) =>
         {
+            _modelDownloadCts?.Cancel();
+            _modelDownloadCts?.Dispose();
+            _modelDownloadCts = null;
             _memTimer.Stop();
             _webUi.Dispose();
         };
@@ -141,14 +149,14 @@ public partial class MainWindow : Window
                     break;
                 }
             }
-            if (VramBudgetCombo.SelectedItem is null) VramBudgetCombo.SelectedIndex = 4; // 16gb
+            if (VramBudgetCombo.SelectedItem is null) VramBudgetCombo.SelectedIndex = 7; // 16gb
             ResidentEngineCheck.IsChecked = resident;
         }
         catch
         {
             ThemeManager.Apply(AppThemeMode.System);
             ThemeCombo.SelectedIndex = 0;
-            VramBudgetCombo.SelectedIndex = 4;
+            VramBudgetCombo.SelectedIndex = 7; // 16gb
             ResidentEngineCheck.IsChecked = true;
         }
         finally
@@ -239,11 +247,11 @@ public partial class MainWindow : Window
     {
         _activePage = activePage;
         _activeNavBtn = activeBtn;
-        foreach (var page in new[] { PageHome, PageConsole, PageSystem, PageDeps, PageUpgrade })
+        foreach (var page in new[] { PageHome, PageConsole, PageSystem, PageDeps, PageUpgrade, PageModels, PageProxy })
         {
             page.Visibility = page == activePage ? Visibility.Visible : Visibility.Collapsed;
         }
-        foreach (var btn in new[] { NavHomeBtn, NavConsoleBtn, NavSystemBtn, NavDepsBtn, NavUpgradeBtn })
+        foreach (var btn in new[] { NavHomeBtn, NavConsoleBtn, NavSystemBtn, NavDepsBtn, NavUpgradeBtn, NavModelsBtn, NavProxyBtn })
         {
             btn.Background = btn == activeBtn ? AccentBg : Brushes.Transparent;
             btn.Foreground = btn == activeBtn ? AccentFg : MutedFg;
@@ -298,6 +306,286 @@ public partial class MainWindow : Window
         UpdateUpgradeHeader();
     }
 
+    private void NavModels_Click(object sender, RoutedEventArgs e)
+    {
+        SetActiveNav(PageModels, NavModelsBtn);
+        if (!_modelsLoaded)
+        {
+            _modelsLoaded = true;
+            TargetSubdirCombo.ItemsSource = ModelHubService.AllowedTargetSubdirs;
+            TargetSubdirCombo.SelectedIndex = 0;
+            ScanLocalModels();
+        }
+    }
+
+    private void NavProxy_Click(object sender, RoutedEventArgs e)
+    {
+        SetActiveNav(PageProxy, NavProxyBtn);
+        if (!_proxyLoaded)
+        {
+            _proxyLoaded = true;
+            LoadProxyToUi();
+        }
+    }
+
+    // ==================== Models Scan, Search & Download ====================
+
+    private ModelSourceRegion GetSelectedModelRegion()
+    {
+        string tag = (ModelSourceCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "domestic";
+        return string.Equals(tag, "foreign", StringComparison.OrdinalIgnoreCase)
+            ? ModelSourceRegion.Foreign
+            : ModelSourceRegion.Domestic;
+    }
+
+    private void ScanLocalModels_Click(object sender, RoutedEventArgs e) => ScanLocalModels();
+
+    private void ScanLocalModels()
+    {
+        string modelsDir = _webUi.GetPaths().ModelsDir;
+        LocalModelsDirText.Text = modelsDir;
+        var assets = ModelHubService.ScanLocalModels(modelsDir);
+        LocalModelsList.ItemsSource = assets;
+        LocalModelsHeader.Text = $"本地已安装模型（白名单 · 共 {assets.Count} 个）";
+    }
+
+    private void QuickSearchH3_Click(object sender, RoutedEventArgs e) { ModelSearchBox.Text = "minimax-h3"; SearchModels_Click(sender, e); }
+    private void QuickSearchSfumato_Click(object sender, RoutedEventArgs e) { ModelSearchBox.Text = "sfumato-ai"; SearchModels_Click(sender, e); }
+    private void QuickSearchPika_Click(object sender, RoutedEventArgs e) { ModelSearchBox.Text = "pika h3"; SearchModels_Click(sender, e); }
+
+    private async void SearchModels_Click(object sender, RoutedEventArgs e)
+    {
+        SearchModelsBtn.IsEnabled = false;
+        HubReposList.ItemsSource = null;
+        HubFilesList.ItemsSource = null;
+        var region = GetSelectedModelRegion();
+        var proxy = ProxySettings.LoadFromDataDir(_webUi.GetPaths().DataDir);
+        string srcLabel = region == ModelSourceRegion.Domestic ? "国内源 (hf-mirror.com)" : "国外源 (huggingface.co)";
+        ModelSearchStatusText.Text = $"正在从 {srcLabel} 搜索 \"{ModelSearchBox.Text.Trim()}\"…";
+        try
+        {
+            var results = await ModelHubService.SearchModelsAsync(ModelSearchBox.Text, region, proxy);
+            HubReposList.ItemsSource = results;
+            ModelSearchStatusText.Text = results.Count > 0
+                ? $"已找到 {results.Count} 个仓库（点击左侧仓库查看其中的 .safetensors 文件）。"
+                : "未找到匹配仓库，可尝试更换关键词或切换国内/国外源。";
+        }
+        catch (Exception ex)
+        {
+            ModelSearchStatusText.Text = $"搜索失败：{ex.Message}（可切换国内/国外源或在「网络代理设置」中配置代理）。";
+        }
+        finally
+        {
+            SearchModelsBtn.IsEnabled = true;
+        }
+    }
+
+    private async void HubReposList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (HubReposList.SelectedItem is not HubModelSummary repo) return;
+        HubFilesList.ItemsSource = null;
+        var region = GetSelectedModelRegion();
+        var proxy = ProxySettings.LoadFromDataDir(_webUi.GetPaths().DataDir);
+        ModelSearchStatusText.Text = $"正在读取 {repo.RepoId} 的文件列表…";
+        try
+        {
+            var files = await ModelHubService.ListRepoFilesAsync(repo.RepoId, region, proxy);
+            HubFilesList.ItemsSource = files;
+            ModelSearchStatusText.Text = files.Count > 0
+                ? $"{repo.RepoId} 中共有 {files.Count} 个 .safetensors 模型文件。"
+                : $"{repo.RepoId} 中未找到 .safetensors 文件。";
+        }
+        catch (Exception ex)
+        {
+            ModelSearchStatusText.Text = $"读取仓库文件失败：{ex.Message}";
+        }
+    }
+
+    private void HubFilesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (HubFilesList.SelectedItem is not HubRepoFile file) return;
+        TargetSubdirCombo.SelectedItem = ModelHubService.AllowedTargetSubdirs
+            .FirstOrDefault(d => string.Equals(d, file.SuggestedSubdir, StringComparison.OrdinalIgnoreCase))
+            ?? ModelHubService.AllowedTargetSubdirs[0];
+    }
+
+    private async void DownloadModel_Click(object sender, RoutedEventArgs e)
+    {
+        if (HubReposList.SelectedItem is not HubModelSummary repo ||
+            HubFilesList.SelectedItem is not HubRepoFile file)
+        {
+            ModelDlStatusText.Text = "请先在上方选择一个模型仓库和具体的 .safetensors 文件。";
+            return;
+        }
+
+        string subdir = TargetSubdirCombo.SelectedItem?.ToString() ?? ModelHubService.AllowedTargetSubdirs[0];
+        var region = GetSelectedModelRegion();
+        var paths = _webUi.GetPaths();
+        var proxy = ProxySettings.LoadFromDataDir(paths.DataDir);
+
+        _modelDownloadCts?.Cancel();
+        _modelDownloadCts = new CancellationTokenSource();
+        DownloadModelBtn.IsEnabled = false;
+        ModelDlProgressBar.Value = 0;
+        ModelDlStatusText.Text = $"正在下载：{file.FileName}";
+        ModelDlDetailText.Text = $"目标目录：{Path.Combine(paths.ModelsDir, subdir)}";
+
+        try
+        {
+            var result = await ModelHubService.DownloadAndVerifyAsync(
+                repo.RepoId,
+                file,
+                paths.ModelsDir,
+                subdir,
+                region,
+                proxy,
+                progress => Dispatcher.InvokeAsync(() =>
+                {
+                    if (progress.TotalBytes > 0)
+                    {
+                        ModelDlProgressBar.Value = Math.Clamp(progress.BytesReceived * 100.0 / progress.TotalBytes, 0, 100);
+                        ModelDlDetailText.Text = $"{LocalModelAsset.FormatBytes(progress.BytesReceived)} / {LocalModelAsset.FormatBytes(progress.TotalBytes)} · {progress.StatusText}";
+                    }
+                    else
+                    {
+                        ModelDlDetailText.Text = $"{LocalModelAsset.FormatBytes(progress.BytesReceived)} · {progress.StatusText}";
+                    }
+                    ModelDlSpeedText.Text = progress.BytesPerSecond > 0
+                        ? $"{LocalModelAsset.FormatBytes((long)progress.BytesPerSecond)}/s"
+                        : "";
+                }),
+                _modelDownloadCts.Token);
+
+            ModelDlSpeedText.Text = "";
+            if (result.Success)
+            {
+                ModelDlProgressBar.Value = 100;
+                ModelDlStatusText.Text = result.HashVerified ? "下载完成 · SHA-256 校验通过" : "下载完成";
+                ModelDlDetailText.Text = $"{result.Message}\n路径：{result.LocalPath}";
+                ScanLocalModels();
+            }
+            else
+            {
+                ModelDlStatusText.Text = "下载或校验未通过";
+                ModelDlDetailText.Text = result.Message;
+            }
+        }
+        catch (Exception ex)
+        {
+            ModelDlSpeedText.Text = "";
+            ModelDlStatusText.Text = "下载中断";
+            ModelDlDetailText.Text = ex.Message;
+        }
+        finally
+        {
+            DownloadModelBtn.IsEnabled = true;
+        }
+    }
+
+    // ==================== Network Proxy Settings ====================
+
+    private void LoadProxyToUi()
+    {
+        var cfg = ProxySettings.LoadFromDataDir(_webUi.GetPaths().DataDir);
+        ProxyEnabledCheck.IsChecked = cfg.Enabled;
+        ProxyHostBox.Text = string.IsNullOrWhiteSpace(cfg.Host) ? "127.0.0.1" : cfg.Host;
+        ProxyPortBox.Text = cfg.Port > 0 ? cfg.Port.ToString() : "7890";
+        foreach (ComboBoxItem item in ProxyProtocolCombo.Items)
+        {
+            if (string.Equals(item.Tag?.ToString(), cfg.Protocol, StringComparison.OrdinalIgnoreCase))
+            {
+                ProxyProtocolCombo.SelectedItem = item;
+                break;
+            }
+        }
+        UpdateProxyInputsEnabled();
+    }
+
+    private void ProxyEnabledCheck_Changed(object sender, RoutedEventArgs e) => UpdateProxyInputsEnabled();
+
+    private void UpdateProxyInputsEnabled()
+    {
+        bool enabled = ProxyEnabledCheck.IsChecked == true;
+        ProxyProtocolCombo.IsEnabled = enabled;
+        ProxyHostBox.IsEnabled = enabled;
+        ProxyPortBox.IsEnabled = enabled;
+    }
+
+    private ProxyConfig? ReadProxyFromUi(out string? error)
+    {
+        error = null;
+        bool enabled = ProxyEnabledCheck.IsChecked == true;
+        string proto = (ProxyProtocolCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "http";
+        string host = ProxyHostBox.Text.Trim();
+        int port = 7890;
+        if (enabled)
+        {
+            if (!int.TryParse(ProxyPortBox.Text.Trim(), out port))
+            {
+                error = "代理端口必须是 1–65535 的整数。";
+                return null;
+            }
+        }
+        var cfg = new ProxyConfig(enabled, proto, host, port);
+        var (valid, validationErr) = cfg.Validate();
+        if (!valid)
+        {
+            error = validationErr;
+            return null;
+        }
+        return cfg;
+    }
+
+    private void SaveProxy_Click(object sender, RoutedEventArgs e)
+    {
+        var cfg = ReadProxyFromUi(out var err);
+        if (cfg is null)
+        {
+            ProxyStatusText.Text = $"保存失败：{err}";
+            return;
+        }
+        try
+        {
+            ProxySettings.SaveToDataDir(_webUi.GetPaths().DataDir, cfg);
+            ProxyStatusText.Text = cfg.Enabled
+                ? $"已开启并保存代理：{cfg.BuildProxyUri()}（模型搜索/下载已立即生效，WebUI 重启后自动继承）。"
+                : "已关闭代理并保存（全部走本机直连）。";
+        }
+        catch (Exception ex)
+        {
+            ProxyStatusText.Text = $"保存失败：{ex.Message}";
+        }
+    }
+
+    private async void TestProxy_Click(object sender, RoutedEventArgs e)
+    {
+        var cfg = ReadProxyFromUi(out var err);
+        if (cfg is null)
+        {
+            ProxyStatusText.Text = $"无法测试：{err}";
+            return;
+        }
+        TestProxyBtn.IsEnabled = false;
+        ProxyStatusText.Text = cfg.Enabled
+            ? $"正在通过代理 {cfg.BuildProxyUri()} 测试连通性…"
+            : "正在使用本机直连测试连通性…";
+        try
+        {
+            var results = await ProxySettings.ProbeConnectivityAsync(cfg);
+            ProxyProbeList.ItemsSource = results;
+            int okCount = results.Count(r => r.Ok);
+            ProxyStatusText.Text = $"测试完成：{okCount} / {results.Count} 个站点连通正常。";
+        }
+        catch (Exception ex)
+        {
+            ProxyStatusText.Text = $"测试失败：{ex.Message}";
+        }
+        finally
+        {
+            TestProxyBtn.IsEnabled = true;
+        }
+    }
+
     private void UpdateUpgradeHeader()
     {
         string baseDir = _webUi.GetPaths().BaseDir;
@@ -335,7 +623,9 @@ public partial class MainWindow : Window
 
         try
         {
-            var updater = new TelaEngineUpdater();
+            var proxy = ProxySettings.LoadFromDataDir(_webUi.GetPaths().DataDir);
+            using var http = ProxySettings.CreateHttpClient(proxy, TimeSpan.FromSeconds(30));
+            var updater = new TelaEngineUpdater(http, new ResilientDownloader(http));
             var list = await updater.FetchVersionListAsync(_webUi.GetPaths().BaseDir, previousCount: 2, sourceMode: mode);
             ReleasesList.ItemsSource = list.Select(r =>
             {
@@ -379,7 +669,9 @@ public partial class MainWindow : Window
         RefreshReleasesBtn.IsEnabled = false;
         RollbackBtn.IsEnabled = false;
 
-        var updater = new TelaEngineUpdater();
+        var proxy = ProxySettings.LoadFromDataDir(_webUi.GetPaths().DataDir);
+        using var http = ProxySettings.CreateHttpClient(proxy, Timeout.InfiniteTimeSpan);
+        var updater = new TelaEngineUpdater(http, new ResilientDownloader(http));
         var progress = new Progress<EngineUpdateProgress>(p =>
         {
             UpgradeStageText.Text = p.Stage;
