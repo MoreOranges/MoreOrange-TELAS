@@ -19,6 +19,6 @@ Desktop.ini
 # Runtime / staging
 staging/
 payload.zip
-models/
+/models/
 logs/
 data/
