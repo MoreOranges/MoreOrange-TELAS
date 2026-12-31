@@ -1,7 +1,7 @@
 ﻿<Window x:Class="TELAS.Launcher.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="TELAS 启动器" Height="680" Width="1060" MinHeight="600" MinWidth="900"
+        Title="TELAS 启动器 v2.0.27 元启版" Height="680" Width="1060" MinHeight="600" MinWidth="900"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource BgCanvas}" Foreground="{DynamicResource TextPrimary}">
     <Grid>
@@ -16,7 +16,7 @@
             <DockPanel>
                 <StackPanel DockPanel.Dock="Top" Margin="8,0,0,22">
                     <TextBlock Text="TELAS 启动器" FontSize="19" FontWeight="SemiBold" />
-                    <TextBlock Text="TELA-WebUI · AI 视频工作台" FontSize="11.5" Foreground="{DynamicResource TextMuted}" Margin="0,3,0,0" />
+                    <TextBlock Text="v2.0.27 元启版 · 2026-12-31" FontSize="11.5" Foreground="{DynamicResource TextMuted}" Margin="0,3,0,0" />
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Bottom" Margin="2,14,2,0">
@@ -162,10 +162,8 @@
                         </Border>
 
                         <!-- Quick Actions Row -->
-                        <UniformGrid Columns="3" Margin="0,0,0,12">
-                            <Button Content="打开 WebUI 网页" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0"
-                                    Padding="12,11" Click="OpenBrowser_Click" />
-                            <Button Content="打开用户手册" Style="{StaticResource SecondaryButton}" Margin="3,0,3,0"
+                        <UniformGrid Columns="2" Margin="0,0,0,12">
+                            <Button Content="打开用户手册" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0"
                                     Padding="12,11" Click="OpenUserGuide_Click" />
                             <Button Content="打开配置文件" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0"
                                     Padding="12,11" Click="OpenConfigFile_Click" />

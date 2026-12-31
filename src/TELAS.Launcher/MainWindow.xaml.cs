@@ -266,13 +266,15 @@ public partial class MainWindow : Window
         {
             StatusPill.Background = PassBg;
             StatusText.Foreground = PassFg;
-            StartBtn.IsEnabled = false;
+            StartBtn.Content = "打开 WebUI 网页";
+            StartBtn.IsEnabled = true;
             StopBtn.IsEnabled = true;
         }
         else if (status.IsRunning)
         {
             StatusPill.Background = WarnBg;
             StatusText.Foreground = WarnFg;
+            StartBtn.Content = "启动中…";
             StartBtn.IsEnabled = false;
             StopBtn.IsEnabled = true;
         }
@@ -280,6 +282,7 @@ public partial class MainWindow : Window
         {
             StatusPill.Background = NeutralBg;
             StatusText.Foreground = MutedFg;
+            StartBtn.Content = "一键启动";
             StartBtn.IsEnabled = true;
             StopBtn.IsEnabled = false;
         }
@@ -728,6 +731,13 @@ public partial class MainWindow : Window
 
     private async void Start_Click(object sender, RoutedEventArgs e)
     {
+        if (_lastStatus?.IsHealthy == true)
+        {
+            OpenUrl(WebUiProcessManager.DefaultUrl);
+            return;
+        }
+
+        StartBtn.Content = "启动中…";
         StartBtn.IsEnabled = false;
         StopBtn.IsEnabled = true;
         var status = await _webUi.StartAsync();
