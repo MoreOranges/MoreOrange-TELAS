@@ -66,9 +66,11 @@ public static class ModelHubService
     [
         @"diffusion_models\minimax_h3",
         @"diffusion_models\H3-IMAGE",
+        @"diffusion_models",
         @"text_encoders",
         @"vae\minimax",
         @"vae\H3-IMAGE",
+        @"vae",
         @"loras\MiniMaxH3",
         @"loras\Pika_H3",
         @"loras\H3-IMAGE",
@@ -86,16 +88,24 @@ public static class ModelHubService
         {
             ("DiT 视频底模", @"diffusion_models\minimax_h3", null),
             ("DiT 生图底模", @"diffusion_models\H3-IMAGE", null),
+            ("超分模型", @"diffusion_models", name =>
+                name.Contains("relayvsr", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("seedvr2", StringComparison.OrdinalIgnoreCase)),
             ("文本编码器", @"text_encoders", name =>
                 name.Contains("minimax_h3", StringComparison.OrdinalIgnoreCase) ||
                 name.Contains("qwen3vl", StringComparison.OrdinalIgnoreCase)),
             ("视频/音频 VAE", @"vae\minimax", null),
             ("图像 VAE", @"vae\H3-IMAGE", null),
+            ("超分 VAE", @"vae", name =>
+                name.Contains("relayvsr", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("seedvr2", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("ema_vae", StringComparison.OrdinalIgnoreCase)),
             ("LoRA (MiniMaxH3)", @"loras\MiniMaxH3", null),
             ("LoRA (Pika_H3)", @"loras\Pika_H3", null),
             ("LoRA (H3-IMAGE)", @"loras\H3-IMAGE", null),
         };
 
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (category, relDir, filter) in rules)
         {
             string fullDir = Path.Combine(modelsDir, relDir);
@@ -104,6 +114,7 @@ public static class ModelHubService
             {
                 string name = Path.GetFileName(file);
                 if (filter is not null && !filter(name)) continue;
+                if (!seen.Add(file)) continue;
                 var info = new FileInfo(file);
                 string rel = Path.GetRelativePath(modelsDir, file);
                 results.Add(new LocalModelAsset(category, rel, file, info.Length));
@@ -119,6 +130,8 @@ public static class ModelHubService
     public static string SuggestTargetSubdir(string repoPath)
     {
         string lower = (repoPath ?? string.Empty).Replace('/', '\\').ToLowerInvariant();
+        if (lower.Contains("relayvsr") || lower.Contains("seedvr2") || lower.Contains("ema_vae"))
+            return lower.Contains("vae") ? @"vae" : @"diffusion_models";
         if (lower.Contains("image_vae") || (lower.Contains("vae") && lower.Contains("h3-image")))
             return @"vae\H3-IMAGE";
         if (lower.Contains("vae"))
