@@ -350,6 +350,35 @@ public partial class MainWindow : Window
         var assets = ModelHubService.ScanLocalModels(modelsDir);
         LocalModelsList.ItemsSource = assets;
         LocalModelsHeader.Text = $"本地已安装模型（白名单 · 共 {assets.Count} 个）";
+        RefreshModelMatrix();
+    }
+
+    private void RefreshModelMatrix()
+    {
+        string modelsDir = _webUi.GetPaths().ModelsDir;
+        var gpu = _systemResult?.Snapshot.Gpus.FirstOrDefault(g => g.IsNvidia)
+                  ?? _systemResult?.Snapshot.Gpus.FirstOrDefault();
+        int vramMiB = gpu?.VramMiB ?? 0;
+        var tier = ModelMatrix.GetVramTier(vramMiB);
+        var evals = ModelMatrix.Evaluate(modelsDir, vramMiB);
+        ModelMatrixList.ItemsSource = evals;
+        ModelMatrixTierText.Text = ModelMatrix.GetTierLabel(tier);
+        int readyCount = evals.Count(e => e.Status == ModelMatrixStatus.Ready);
+        int missingCount = evals.Count(e => e.Status == ModelMatrixStatus.Missing);
+        int skippedCount = evals.Count(e => e.Status == ModelMatrixStatus.NotRecommended);
+        string gpuName = gpu is null ? "未检测到显卡（按 8GB 档估算）"
+            : $"{gpu.Name.Replace("NVIDIA GeForce ", "")} · {gpu.VramMiB / 1024.0:F1} GB";
+        ModelMatrixSummaryText.Text = $"{gpuName}  |  已就绪 {readyCount} · 缺少 {missingCount} · 不推荐 {skippedCount}";
+    }
+
+    private async void MatrixDownload_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not ModelMatrixEvaluation eval) return;
+        if (string.IsNullOrWhiteSpace(eval.Entry.RepoId) || string.IsNullOrWhiteSpace(eval.Entry.UpstreamPath)) return;
+
+        var repo = new HubModelSummary(eval.Entry.RepoId, 0, 0, "");
+        var file = new HubRepoFile(eval.Entry.UpstreamPath, eval.Entry.FileName, eval.Entry.ApproxBytes, null, eval.Entry.TargetSubdir);
+        await RunModelDownloadAsync(repo, file, eval.Entry.TargetSubdir);
     }
 
     private void QuickSearchH3_Click(object sender, RoutedEventArgs e) { ModelSearchBox.Text = "minimax-h3"; SearchModels_Click(sender, e); }
@@ -422,6 +451,11 @@ public partial class MainWindow : Window
         }
 
         string subdir = TargetSubdirCombo.SelectedItem?.ToString() ?? ModelHubService.AllowedTargetSubdirs[0];
+        await RunModelDownloadAsync(repo, file, subdir);
+    }
+
+    private async Task RunModelDownloadAsync(HubModelSummary repo, HubRepoFile file, string subdir)
+    {
         var region = GetSelectedModelRegion();
         var paths = _webUi.GetPaths();
         var proxy = ProxySettings.LoadFromDataDir(paths.DataDir);
@@ -872,6 +906,7 @@ public partial class MainWindow : Window
         CardGpuText.Text = gpu?.Name.Replace("NVIDIA GeForce ", "") ?? "未检测到";
         CardVramText.Text = gpu is { VramMiB: > 0 } ? $"{gpu.VramMiB / 1024.0:F1} GB" : "未知";
         CardRamText.Text = result.Snapshot.TotalRamMiB > 0 ? $"{result.Snapshot.TotalRamMiB / 1024.0:F1} GB" : "未知";
+        if (_modelsLoaded) RefreshModelMatrix();
 
         SysList.ItemsSource = result.Items.Select(i =>
         {
